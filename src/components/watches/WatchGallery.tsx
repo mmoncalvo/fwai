@@ -37,13 +37,13 @@ export default function WatchGallery({
     <div className={cn('group/gallery relative aspect-square overflow-hidden bg-muted', rounded, className)}>
       {onExpand ? (
         <button type="button" onClick={() => onExpand(index)} className="block size-full cursor-zoom-in" aria-label="Ampliar foto">
-          <img src={current.url} alt={current.alt} loading="lazy" className="size-full object-cover transition duration-500 group-hover/gallery:scale-[1.03]" />
+          <img src={current.url} alt={current.alt} loading="lazy" draggable={false} className="size-full object-cover transition duration-500 select-none group-hover/gallery:scale-[1.03]" />
           <span className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur transition group-hover/gallery:opacity-100">
             <Expand className="size-4" />
           </span>
         </button>
       ) : (
-        <img src={current.url} alt={current.alt} loading="lazy" className="size-full object-cover transition-opacity duration-300" />
+        <img src={current.url} alt={current.alt} loading="lazy" draggable={false} className="size-full object-cover transition-opacity duration-300 select-none" />
       )}
       {images.length > 1 && (
         <>
