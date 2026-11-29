@@ -75,7 +75,12 @@ export async function sourceFromUrl(url: string) {
 /** Procesa con la IA las fuentes pendientes, de a una y con pausa para respetar los límites gratuitos. */
 export async function processPending(max = 20) {
   if (currentEngine() === 'demo') return 0;
-  const pending = await Source.findAll({ where: { status: 'pending' }, order: [['createdAt', 'ASC']], limit: max });
+  // También se reintentan las que fallaron solo porque Gemini estaba saturado o sin cupo.
+  const pending = await Source.findAll({
+    where: { [Op.or]: [{ status: 'pending' }, { status: 'error', error: { [Op.or]: [{ [Op.like]: '%saturado%' }, { [Op.like]: '%límite gratuito%' }] } }] },
+    order: [['createdAt', 'ASC']],
+    limit: max,
+  });
   let notes = 0;
   for (const s of pending) {
     notes += await extractSource(s);

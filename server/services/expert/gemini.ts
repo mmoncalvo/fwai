@@ -17,13 +17,27 @@ const MAX_STEPS = 10;
  * La capa gratuita limita pedidos por minuto (429) y a veces el modelo está saturado (503):
  * reintenta con espera creciente y, si sigue fallando, pasa al siguiente modelo de reserva.
  */
-async function withRetry<T>(fn: (model: string) => Promise<T>, retries = 2): Promise<T> {
-  const models = [config.geminiModel, ...config.geminiFallbackModels.filter((m) => m !== config.geminiModel)];
+// Último modelo que respondió cuando el principal falló: se usa primero durante un rato
+// para no esperar en cada pedido a un modelo saturado.
+let workingModel: { model: string; until: number } | null = null;
+// Modelos sin cupo gratuito (el límite diario es por modelo): se saltean un rato.
+const exhausted = new Map<string, number>();
+
+async function withRetry<T>(fn: (model: string) => Promise<T>, opts: { only?: string } = {}, retries = 2): Promise<T> {
+  const all = [config.geminiModel, ...config.geminiFallbackModels.filter((m) => m !== config.geminiModel)];
+  const recent = workingModel && workingModel.until > Date.now() ? workingModel.model : null;
+  // Dentro de un mismo turno no se cambia de modelo: las firmas de pensamiento son de cada modelo.
+  const available = all.filter((m) => (exhausted.get(m) ?? 0) < Date.now());
+  const ordered = recent && available.includes(recent) ? [recent, ...available.filter((m) => m !== recent)] : available;
+  const models = opts.only ? [opts.only] : ordered.length ? ordered : all;
   let quota = false;
   for (const model of models) {
     for (let attempt = 0; attempt < retries; attempt++) {
       try {
-        return await fn(model);
+        const result = await fn(model);
+        if (model !== config.geminiModel) workingModel = { model, until: Date.now() + 10 * 60_000 };
+        else workingModel = null;
+        return result;
       } catch (err) {
         const status = (err as { status?: number }).status;
         const message = (err as Error).message ?? '';
@@ -32,6 +46,11 @@ async function withRetry<T>(fn: (model: string) => Promise<T>, retries = 2): Pro
         const busy = status === 503 || status === 500 || status === 504 || /UNAVAILABLE|overloaded|high demand|abort|timeout|fetch failed/i.test(message);
         if (!isQuota && !busy) throw err;
         quota ||= isQuota;
+        // Sin cupo para hoy: ese modelo queda afuera una hora y se pasa al siguiente.
+        if (isQuota && /per day|PerDay/i.test(message)) {
+          exhausted.set(model, Date.now() + 60 * 60_000);
+          break;
+        }
         // Si no contestó a tiempo, no vale la pena esperar otra vez al mismo modelo.
         if (/abort|timeout/i.test(message)) break;
         if (attempt < retries - 1) await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** attempt, 10_000)));
@@ -52,13 +71,20 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
     { role: 'user', parts: [{ text: turn.userText }] },
   ];
   let finalText = '';
+  let turnModel: string | undefined;
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = await withRetry((model) => api.models.generateContentStream({
-      model,
-      contents,
-      config: { systemInstruction: turn.system, tools: [{ functionDeclarations }], httpOptions: { apiVersion: 'v1beta', timeout: 90_000 } },
-    }));
+    const stream = await withRetry(
+      (model) => {
+        turnModel = model;
+        return api.models.generateContentStream({
+          model,
+          contents,
+          config: { systemInstruction: turn.system, tools: [{ functionDeclarations }], httpOptions: { apiVersion: 'v1beta', timeout: 90_000 } },
+        });
+      },
+      { only: turnModel },
+    );
 
     // Se guardan las partes tal cual llegan (incluidas las firmas de pensamiento) para devolverlas en el turno siguiente.
     const modelParts: Part[] = [];
@@ -90,7 +116,10 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
       const name = functionCall!.name ?? '';
       turn.emit({ type: 'status', text: TOOL_STATUS[name] ?? 'Pensando…' });
       const result = await runTool(name, functionCall!.args ?? {}, state);
-      responses.push({ functionResponse: { id: functionCall!.id, name, response: JSON.parse(result.content) } });
+      // Gemini exige un objeto como respuesta: las listas (resultados de búsqueda) van envueltas.
+      const parsed = JSON.parse(result.content) as unknown;
+      const response = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : { result: parsed };
+      responses.push({ functionResponse: { id: functionCall!.id, name, response } });
     }
     if (finalText && !finalText.endsWith('\n')) {
       finalText += '\n\n';

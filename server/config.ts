@@ -61,8 +61,8 @@ export const config = {
   llmProvider: llmProvider(),
   geminiApiKey: isTest ? '' : (process.env.GEMINI_API_KEY?.trim() ?? ''),
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
-  /** Modelos de reserva cuando el principal está saturado (503) o sin cupo, separados por coma. */
-  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.7-flash,gemini-2.5-flash')
+  /** Modelos de reserva cuando el principal está saturado (503) o sin cupo, separados por coma. Cada modelo tiene su propio cupo diario gratuito. */
+  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.7-flash,gemini-3.5-flash,gemini-2.5-flash,gemini-3.1-flash-lite,gemini-2.5-flash-lite')
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean),
