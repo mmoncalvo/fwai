@@ -14,7 +14,7 @@ Demo de pruebas, sin fin comercial.
 
 | Motor | Cuándo se usa | Cómo |
 | --- | --- | --- |
-| Gemini (por defecto) | Con `GEMINI_API_KEY` | Capa gratuita de Google AI Studio, modelo `gemini-3.8-flash` (`GEMINI_MODEL`). Clave gratis en https://aistudio.google.com |
+| Gemini (por defecto) | Con `GEMINI_API_KEY` | Capa gratuita de Google AI Studio, modelo `gemini-3.5-flash-lite` (`GEMINI_MODEL`), elegido por su cupo gratuito; si se agota o está saturado pasa a los de `GEMINI_FALLBACK_MODELS`. Clave gratis en https://aistudio.google.com |
 | Claude (opcional) | Con `ANTHROPIC_API_KEY` y `LLM_PROVIDER=claude` | `claude-opus-5-5` |
 | Ollama (opcional) | `LLM_PROVIDER=ollama` | 100 % local y gratis. `ollama pull qwen3:4b` (unos 2,5 GB); en una Mac de 8 GB es más lento y menos preciso que Gemini |
 | Demo | Sin claves | Reglas simples para probar el flujo; no procesa fuentes |
