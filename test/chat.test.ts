@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sequelize } from '../server/db.js';
+import { DEMO_PASSWORD, seed } from '../server/services/seed.js';
+import { parseBudget } from '../server/services/expert/demo.js';
+import { searchNotes } from '../server/services/knowledge.js';
+import { searchStock } from '../server/services/watches.js';
+import type { ChatStreamEvent } from '../shared/chat.js';
+import { app, auth, request } from './helpers.js';
+
+beforeAll(async () => {
+  await seed();
+});
+afterAll(async () => {
+  await sequelize.close();
+});
+
+const events = (text: string) => text.trim().split('\n').map((l) => JSON.parse(l) as ChatStreamEvent);
+
+async function say(message: string, session?: { id: string; visitorToken: string }) {
+  const r = await request(app).post('/api/chat').send({ message, conversationId: session?.id, visitorToken: session?.visitorToken });
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toContain('application/x-ndjson');
+  return events(r.text);
+}
+
+describe('stock y conocimiento de ejemplo', () => {
+  it('carga los 35 relojes con fotos y créditos', async () => {
+    const r = await request(app).get('/api/watches');
+    expect(r.body.data).toHaveLength(35);
+    for (const w of r.body.data) expect(w.images.length).toBeGreaterThan(0);
+    expect(r.body.data[0].images[0]).toMatchObject({ credit: expect.any(String), license: expect.any(String) });
+    const img = await request(app).get(r.body.data[0].images[0].url);
+    expect(img.headers['content-type']).toBe('image/jpeg');
+  });
+
+  it('busca en el stock por presupuesto, estilo y texto sin tildes', async () => {
+    const divers = await searchStock({ styles: ['diver'], maxPriceUsd: 6000 });
+    expect(divers.length).toBeGreaterThan(0);
+    expect(divers.every((w) => w.priceUsd <= 6000 && w.styles.includes('diver'))).toBe(true);
+    const pepsi = await searchStock({ query: 'pepsi gmt' });
+    expect(pepsi[0].reference).toMatch(/126710BLRO|1675/);
+    expect((await searchStock({ brands: ['patek'] })).every((w) => w.brand === 'Patek Philippe')).toBe(true);
+  });
+
+  it('encuentra notas de conocimiento por palabras', async () => {
+    const notes = await searchNotes('precio gmt master');
+    expect(notes[0].title).toMatch(/GMT/);
+  });
+});
+
+describe('experto de demostración', () => {
+  it('lee presupuestos escritos de distintas formas', () => {
+    expect(parseBudget('tengo hasta 10.000 dólares')).toEqual({ max: 10000 });
+    expect(parseBudget('unos 15k')).toEqual({ max: 15000 });
+    expect(parseBudget('entre 5 y 8 mil')).toEqual({ min: 5000, max: 8000 });
+    expect(parseBudget('más de 50000')).toEqual({ min: 50000 });
+    expect(parseBudget('hola')).toBeNull();
+  });
+
+  it('pregunta, deduce el perfil y recomienda del stock', async () => {
+    const first = await say('Hola, busco un reloj');
+    const conv = first.find((e) => e.type === 'conversation') as Extract<ChatStreamEvent, { type: 'conversation' }>;
+    expect(conv.engine).toBe('demo');
+    expect(first.at(-1)?.type).toBe('done');
+    const session = { id: conv.id, visitorToken: conv.visitorToken };
+
+    await say('Hasta 6.000 dólares', session);
+    const third = await say('Algo de buceo para todos los días', session);
+    const profile = third.filter((e) => e.type === 'profile').at(-1) as Extract<ChatStreamEvent, { type: 'profile' }>;
+    expect(profile.profile).toMatchObject({ budgetMaxUsd: 6000 });
+    expect(profile.profile.styles).toContain('diver');
+    const cards = third.find((e) => e.type === 'watches') as Extract<ChatStreamEvent, { type: 'watches' }>;
+    expect(cards.watches.length).toBeGreaterThan(0);
+    expect(cards.watches.every((w) => w.priceUsd <= 6600 && w.status === 'available')).toBe(true);
+
+    // La conversación se retoma solo con el token del navegador
+    expect((await request(app).get(`/api/chat/${session.id}`)).status).toBe(404);
+    const saved = await request(app).get(`/api/chat/${session.id}`).set('x-visitor-token', session.visitorToken);
+    expect(saved.body.data.messages).toHaveLength(6);
+    expect(saved.body.data.messages[5].watches.length).toBe(cards.watches.length);
+  });
+
+  it('no deja seguir una conversación ajena', async () => {
+    const first = await say('Hola');
+    const conv = first[0] as Extract<ChatStreamEvent, { type: 'conversation' }>;
+    const r = await request(app).post('/api/chat').send({ message: 'hola', conversationId: conv.id, visitorToken: 'token-de-otra-persona' });
+    expect(r.status).toBe(404);
+  });
+});
+
+describe('admin', () => {
+  let token = '';
+  beforeAll(async () => {
+    token = (await request(app).post('/api/auth/login').send({ email: 'admin@demo.uy', password: DEMO_PASSWORD })).body.data.token;
+  });
+
+  it('exige sesión', async () => {
+    expect((await request(app).get('/api/admin/watches')).status).toBe(401);
+  });
+
+  it('da de alta, edita y borra un reloj con su gama calculada', async () => {
+    const body = { brand: 'Tudor', model: 'Black Bay 58', reference: '79030N', movement: 'automatic', caseMaterial: 'Acero', condition: 'excellent', boxPapers: 'full_set', priceUsd: 3900, styles: ['diver'] };
+    const created = await request(app).post('/api/admin/watches').set(auth(token)).send(body);
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ slug: 'tudor-black-bay-58-79030n', segment: 'entry_luxury' });
+    const edited = await request(app).patch(`/api/admin/watches/${created.body.data.id}`).set(auth(token)).send({ ...body, priceUsd: 16000 });
+    expect(edited.body.data.segment).toBe('high_luxury');
+    expect((await request(app).delete(`/api/admin/watches/${created.body.data.id}`).set(auth(token))).status).toBe(200);
+  });
+
+  it('guarda los criterios del experto', async () => {
+    await request(app).put('/api/admin/settings/expert').set(auth(token)).send({ name: 'Bruno', criteria: 'Preguntá siempre el presupuesto antes de recomendar.' });
+    const r = await request(app).get('/api/admin/settings/expert').set(auth(token));
+    expect(r.body.data).toEqual({ name: 'Bruno', criteria: 'Preguntá siempre el presupuesto antes de recomendar.' });
+  });
+
+  it('sin IA configurada, procesar una fuente deja el motivo', async () => {
+    const s = await request(app).post('/api/admin/sources').set(auth(token)).send({ kind: 'youtube', title: 'Video de prueba', content: 'Texto de prueba suficientemente largo para pasar la validación mínima.' });
+    expect(s.status).toBe(201);
+    const p = await request(app).post(`/api/admin/sources/${s.body.data.id}/process`).set(auth(token));
+    expect(p.body.data).toMatchObject({ status: 'error', created: 0 });
+    expect(p.body.data.error).toMatch(/GEMINI_API_KEY/);
+  });
+
+  it('registra canales y no duplica', async () => {
+    const body = { platform: 'youtube', handle: '@canaldeprueba' };
+    expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(201);
+    expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(409);
+    const list = await request(app).get('/api/admin/channels').set(auth(token));
+    expect(list.body.data).toHaveLength(1);
+  });
+});

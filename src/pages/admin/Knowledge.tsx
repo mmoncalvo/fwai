@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { NOTE_TOPIC_LABELS, NOTE_TOPICS, noteSchema, type KnowledgeNoteDTO, type NoteTopic } from '@shared/knowledge'
+import { api } from '@/api'
+import PageHeader from '@/components/layout/PageHeader'
+import ErrorAlert from '@/components/ErrorAlert'
+import LoadingRows from '@/components/LoadingRows'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { useApi } from '@/hooks/useApi'
+import { useTitle } from '@/hooks/useTitle'
+
+type Draft = { id?: string; topic: NoteTopic; title: string; content: string; brands: string; tags: string }
+const EMPTY: Draft = { topic: 'buying_criteria', title: '', content: '', brands: '', tags: '' }
+const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
+
+export default function Knowledge() {
+  useTitle('Conocimiento')
+  const [params] = useSearchParams()
+  const sourceId = params.get('sourceId')
+  const [q, setQ] = useState('')
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300)
+    return () => clearTimeout(t)
+  }, [q])
+  const path = `/admin/notes${query ? `?q=${encodeURIComponent(query)}` : sourceId ? `?sourceId=${sourceId}` : ''}`
+  const { data, error, loading, reload } = useApi<KnowledgeNoteDTO[]>(path)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [draftError, setDraftError] = useState<string | null>(null)
+
+  async function save() {
+    if (!draft) return
+    const parsed = noteSchema.safeParse({ ...draft, brands: list(draft.brands), tags: list(draft.tags) })
+    if (!parsed.success) return setDraftError(parsed.error.issues[0]?.message ?? 'Revisá los datos')
+    try {
+      await api(draft.id ? `/admin/notes/${draft.id}` : '/admin/notes', { method: draft.id ? 'PATCH' : 'POST', body: parsed.data })
+      setDraft(null)
+      toast.success('Nota guardada')
+      void reload()
+    } catch (e) {
+      setDraftError((e as Error).message)
+    }
+  }
+
+  async function remove(n: KnowledgeNoteDTO) {
+    if (!window.confirm(`¿Borrar la nota "${n.title}"?`)) return
+    await api(`/admin/notes/${n.id}`, { method: 'DELETE' })
+    void reload()
+  }
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title="Conocimiento"
+        description="Lo que el experto aprendió de las fuentes. Lo consulta durante la charla; podés corregir o agregar notas."
+        actions={
+          <Button
+            onClick={() => {
+              setDraftError(null)
+              setDraft(EMPTY)
+            }}
+          >
+            <Plus className="size-4" /> Agregar nota
+          </Button>
+        }
+      />
+      <div className="relative max-w-md">
+        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Probá como busca el experto: 'precio gmt', 'falsificación'…" className="pl-9" />
+      </div>
+      {error && <ErrorAlert message={error} />}
+      {loading ? (
+        <LoadingRows rows={6} />
+      ) : !data?.length ? (
+        <p className="text-sm text-muted-foreground">No hay notas{query ? ' para esa búsqueda' : ''}.</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {data.map((n) => (
+            <Card key={n.id} className="gap-3">
+              <CardHeader className="flex flex-row items-start justify-between gap-2">
+                <div className="space-y-1.5">
+                  <Badge variant="accent">{NOTE_TOPIC_LABELS[n.topic]}</Badge>
+                  <h3 className="leading-snug font-semibold">{n.title}</h3>
+                </div>
+                <div className="flex shrink-0">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label="Editar"
+                    onClick={() => {
+                      setDraftError(null)
+                      setDraft({ id: n.id, topic: n.topic, title: n.title, content: n.content, brands: n.brands.join(', '), tags: n.tags.join(', ') })
+                    }}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label="Borrar" onClick={() => void remove(n)}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p className="leading-relaxed text-muted-foreground">{n.content}</p>
+                <div className="flex flex-wrap gap-1">
+                  {n.brands.map((b) => <Badge key={b} variant="secondary">{b}</Badge>)}
+                  {n.tags.map((t) => <Badge key={t} variant="outline" className="font-normal">#{t}</Badge>)}
+                </div>
+                <p className="text-xs text-muted-foreground/80">{n.sourceTitle ? `Fuente: ${n.sourceTitle}` : 'Carga manual'}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{draft?.id ? 'Editar nota' : 'Nueva nota'}</DialogTitle>
+          </DialogHeader>
+          {draft && (
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <Label>Tema</Label>
+                <NativeSelect value={draft.topic} onChange={(e) => setDraft({ ...draft, topic: e.target.value as NoteTopic })}>
+                  {NOTE_TOPICS.map((t) => <option key={t} value={t}>{NOTE_TOPIC_LABELS[t]}</option>)}
+                </NativeSelect>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Título</Label>
+                <Input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Contenido</Label>
+                <Textarea rows={5} value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Marcas (separadas por coma)</Label>
+                <Input value={draft.brands} onChange={(e) => setDraft({ ...draft, brands: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Etiquetas (separadas por coma)</Label>
+                <Input value={draft.tags} onChange={(e) => setDraft({ ...draft, tags: e.target.value })} />
+              </div>
+              {draftError && <ErrorAlert message={draftError} />}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDraft(null)}>Cancelar</Button>
+            <Button onClick={() => void save()}>Guardar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

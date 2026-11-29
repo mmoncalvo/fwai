@@ -1,0 +1,87 @@
+import { Link } from 'react-router-dom'
+import { BookOpen, Bot, MessagesSquare, Radio, Watch } from 'lucide-react'
+import PageHeader from '@/components/layout/PageHeader'
+import ErrorAlert from '@/components/ErrorAlert'
+import LoadingRows from '@/components/LoadingRows'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useApi } from '@/hooks/useApi'
+import { useTitle } from '@/hooks/useTitle'
+
+interface OverviewData {
+  engine: 'gemini' | 'claude' | 'demo'
+  model: string | null
+  syncIntervalHours: number
+  channels: number
+  pendingSources: number
+  watches: number
+  sources: number
+  notes: number
+  conversations: number
+}
+
+const ENGINE_LABEL = { gemini: 'Gemini (Google AI Studio, capa gratuita)', claude: 'Claude (Anthropic)', demo: 'Modo demostración, sin IA' }
+
+export default function Overview() {
+  useTitle('Resumen')
+  const { data, error, loading } = useApi<OverviewData>('/admin/overview')
+  const stats = data
+    ? [
+        { label: 'Relojes disponibles', value: data.watches, icon: Watch, to: '/admin/stock' },
+        { label: 'Conversaciones', value: data.conversations, icon: MessagesSquare, to: '/admin/conversations' },
+        { label: 'Fuentes', value: data.sources, icon: Radio, to: '/admin/sources' },
+        { label: 'Notas de conocimiento', value: data.notes, icon: BookOpen, to: '/admin/knowledge' },
+      ]
+    : []
+  return (
+    <div className="grid gap-6">
+      <PageHeader title="Resumen" description="El estado del experto, su conocimiento y el stock." />
+      {error && <ErrorAlert message={error} />}
+      {loading && <LoadingRows rows={4} />}
+      {data && (
+        <>
+          {data.engine === 'demo' ? (
+            <Alert variant="warning">
+              <Bot aria-hidden="true" />
+              <AlertTitle>El experto está en modo demostración</AlertTitle>
+              <AlertDescription>
+                Responde con reglas simples y no puede procesar fuentes. Pedí una clave gratis en aistudio.google.com y ponela como GEMINI_API_KEY en el .env; después reiniciá el servidor.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <Alert>
+              <Bot aria-hidden="true" />
+              <AlertTitle>IA: {ENGINE_LABEL[data.engine]}</AlertTitle>
+              <AlertDescription>Modelo {data.model}.</AlertDescription>
+            </Alert>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {stats.map(({ label, value, icon: Icon, to }) => (
+              <Link key={label} to={to}>
+                <Card className="transition hover:border-gold/50">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+                    <Icon className="size-4 text-gold" aria-hidden="true" />
+                  </CardHeader>
+                  <CardContent className="font-display text-4xl">{value}</CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Aprendizaje automático</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 text-sm text-muted-foreground">
+              <p>
+                {data.channels} {data.channels === 1 ? 'canal activo' : 'canales activos'}.{' '}
+                {data.syncIntervalHours > 0 ? `Se leen cada ${data.syncIntervalHours} horas.` : 'La lectura automática está apagada (SYNC_INTERVAL_HOURS=0).'}
+              </p>
+              <p>{data.pendingSources} {data.pendingSources === 1 ? 'fuente pendiente' : 'fuentes pendientes'} de procesar.</p>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
+  )
+}

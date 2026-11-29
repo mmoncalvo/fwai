@@ -2,7 +2,7 @@
 
 ## Proyecto
 
-FWAI: esqueleto fullstack (todavía sin lógica de negocio). Una sola app: Vite + React 19 en la web, Express 5 en el servidor, Sequelize (SQLite por defecto, Postgres con `DATABASE_URL`).
+FWAI: chat público con un experto en relojería de alta gama que pregunta, deduce perfil y presupuesto y recomienda del stock; admin para stock, fuentes, canales, conocimiento y criterios. Ver README. Una sola app: Vite + React 19 en la web, Express 5 en el servidor, Sequelize (SQLite por defecto, Postgres con `DATABASE_URL`).
 
 ## Idioma
 
@@ -15,7 +15,8 @@ El código está en inglés: nombres de archivos, variables, tipos, tablas y col
 - `npm start` — producción (`NODE_ENV=production`, sirve `dist/`)
 - `npm run lint` — **solo chequeo de tipos** (`tsc --noEmit`)
 - `npm test` — pruebas de la API (vitest + supertest, SQLite temporal); `npm run test:pg` contra Postgres
-- `npm run db:seed` — **borra la base** y carga los datos de ejemplo
+- `npm run db:seed` — **borra la base** y carga los datos de ejemplo (admin, 35 relojes con fotos, fuentes y notas demo)
+- `npm run sources:sync` — lee los canales activos (vista pública) y procesa las fuentes nuevas con la IA
 
 Correr `npm run lint` y `npm test` antes de cada commit.
 
@@ -27,7 +28,9 @@ server/config.ts    → El único lugar que lee process.env
 server/db.ts        → Sequelize, initDb({ reset? })
 server/app.ts       → createApp(): cors, json, rutas /api, 404 y errores
 server/models/      → sequelize-typescript; cada modelo se agrega a `models` en models/index.ts
-server/routes/      → health, auth
+server/routes/      → health, auth, chat (NDJSON), watches (público), admin (requireAuth)
+server/services/expert/ → prompt, tools (neutras), gemini, claude, demo, extract; currentEngine() elige el motor
+server/services/scrape/ → vistas públicas de YouTube (feed RSS), Instagram y TikTok (best effort)
 server/middleware/  → requireAuth (JWT Bearer), rateLimit, errorHandler (HttpError)
 server/services/    → seed, response (helper ok)
 shared/             → types.ts (ApiResponse, Me), schemas.ts (zod, compartido con los formularios)
@@ -36,6 +39,10 @@ src/api.ts          → Cliente fetch; desempaqueta { success, data } y lanza Ap
 ```
 
 **Patrones:**
+- IA: Gemini por defecto (`GEMINI_API_KEY`, capa gratuita), Claude opcional (`LLM_PROVIDER=claude`), demo sin claves. Las herramientas se definen una vez en `services/expert/tools.ts` (JSON Schema) y cada motor las adapta; no cambiar su texto u orden sin motivo (caché de prompt).
+- El chat guarda solo texto en `chat_messages`; el historial que viaja al modelo son los últimos 30 mensajes de texto. El perfil deducido vive en `conversations.profile`.
+- Conversaciones públicas: el navegador guarda `fwai.chat` ({ id, visitorToken }) y el servidor exige el token para leer o seguir la conversación.
+- Fotos de ejemplo en `data/images/watches` (en git, con créditos de Wikimedia Commons); las subidas en `data/uploads` (fuera de git).
 - Las respuestas de la API son siempre `{ success, data }` o `{ success: false, error }`, con el error en español. Usar `ok(res, data)`.
 - Express 5 atrapa los errores async: lanzar `HttpError` o dejar que zod lance (400 "Datos inválidos").
 - Las validaciones viven en `shared/schemas.ts` y las reusan la API y react-hook-form.

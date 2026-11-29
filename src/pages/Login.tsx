@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { loginSchema, type LoginInput } from '@shared/schemas'
@@ -28,17 +27,13 @@ export default function Login() {
 
   const sending = form.formState.isSubmitting
   return (
-    <AuthCard title="Ingresar">
+    <AuthCard title="Ingresar al admin" description="Stock, fuentes y criterios del experto">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4" noValidate>
           <FormInput control={form.control} name="email" label="Correo" type="email" autoComplete="email" />
           <FormInput control={form.control} name="password" label="Contraseña" type="password" autoComplete="current-password" />
           {error && <ErrorAlert message={error} />}
           <Button type="submit" disabled={sending}>{sending ? 'Ingresando…' : 'Ingresar'}</Button>
-          <p className="text-center text-sm text-muted-foreground">
-            ¿Todavía no tenés cuenta?{' '}
-            <Button variant="link" className="h-auto p-0" asChild><Link to="/register">Crear cuenta</Link></Button>
-          </p>
         </form>
       </Form>
     </AuthCard>

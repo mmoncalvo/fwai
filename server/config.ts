@@ -35,6 +35,17 @@ function database(): { dialect: 'postgres'; url: string } | { dialect: 'sqlite';
   return { dialect: 'sqlite', storage: path.resolve(process.env.DATABASE_PATH?.trim() || 'database.sqlite') };
 }
 
+export type LlmProvider = 'gemini' | 'claude' | 'demo';
+
+function llmProvider(): LlmProvider {
+  if (isTest) return 'demo';
+  const wanted = process.env.LLM_PROVIDER?.trim();
+  if (wanted === 'gemini' || wanted === 'claude' || wanted === 'demo') return wanted;
+  if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
+  if (process.env.ANTHROPIC_API_KEY?.trim()) return 'claude';
+  return 'demo';
+}
+
 export const config = {
   isProduction,
   isTest,
@@ -43,4 +54,19 @@ export const config = {
   jwtSecret: read('JWT_SECRET', 'dev-secret-cambiar', { requiredInProduction: true }),
   /** Orígenes extra que pueden llamar a la API en producción. */
   corsOrigins: (process.env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  /**
+   * IA del experto. Por defecto Gemini (capa gratuita de Google AI Studio); Claude es opcional.
+   * Sin ninguna clave el chat usa el experto de demostración (reglas simples, sin IA).
+   */
+  llmProvider: llmProvider(),
+  geminiApiKey: isTest ? '' : (process.env.GEMINI_API_KEY?.trim() ?? ''),
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
+  anthropicApiKey: isTest ? '' : (process.env.ANTHROPIC_API_KEY?.trim() ?? ''),
+  anthropicModel: process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-5',
+  /** Cada cuántas horas se leen los canales cargados (0 apaga la sincronización automática). */
+  syncIntervalHours: isTest ? 0 : Number(process.env.SYNC_INTERVAL_HOURS ?? 12),
+  /** Fotos del stock: las de ejemplo (versionadas) y las que se suben desde el admin. */
+  imagesDir: path.resolve('data/images'),
+  uploadsDir: isTest ? path.join(os.tmpdir(), 'fwai-test-uploads') : path.resolve(process.env.UPLOADS_DIR?.trim() || './data/uploads'),
+  maxUploadBytes: 10 * 1024 * 1024,
 };

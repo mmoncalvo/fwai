@@ -15,6 +15,8 @@ const toMe = (user: User): Me => ({ user: { id: user.id, name: user.name, email:
 
 authRoutes.post('/register', rateLimit({ windowMs: 60_000, max: 20 }), async (req, res) => {
   const body = registerSchema.parse(req.body);
+  // El admin no es público: solo se puede crear la primera cuenta; las demás, desde una sesión.
+  if ((await User.count()) > 0) throw new HttpError(403, 'El registro está cerrado. Pedile acceso a quien administra la tienda.');
   const existing = await User.findOne({ where: { email: body.email.toLowerCase() } });
   if (existing) throw new HttpError(409, 'Ya existe una cuenta con ese correo');
   const user = await User.create({ email: body.email, name: body.name, passwordHash: await bcrypt.hash(body.password, 10) });

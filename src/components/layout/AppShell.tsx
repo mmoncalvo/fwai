@@ -1,6 +1,8 @@
 import { Suspense, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { ChevronsUpDown } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { ChevronsUpDown, ExternalLink } from 'lucide-react'
+import { Logo, LogoMark } from '@/components/brand/Logo'
+import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -37,7 +39,7 @@ function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center px-3 group-data-[collapsible=icon]:px-2">
-        <span className="truncate text-lg font-bold tracking-tight">{collapsed ? 'F' : 'FWAI'}</span>
+        {collapsed ? <LogoMark className="mx-auto size-7" /> : <Logo onDark />}
       </SidebarHeader>
 
       <SidebarContent>
@@ -76,8 +78,8 @@ function AppSidebar() {
                     <AvatarFallback className="rounded-lg bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">{initials(name)}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-semibold">{name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{me?.user.email}</span>
+                    <span className="truncate font-semibold text-sidebar-accent-foreground">{name}</span>
+                    <span className="truncate text-xs">{me?.user.email}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto size-4" aria-hidden="true" />
                 </SidebarMenuButton>
@@ -123,6 +125,11 @@ export default function AppShell() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="sm" asChild className="gap-1.5">
+              <Link to="/">
+                <ExternalLink className="size-4" /> <span className="hidden sm:inline">Ver el chat</span>
+              </Link>
+            </Button>
             <ThemeToggle className="hidden sm:inline-flex" />
             <HeaderUserMenu />
           </div>

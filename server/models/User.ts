@@ -1,5 +1,6 @@
 import { Column, DataType, Default, DefaultScope, Model, PrimaryKey, Table, Unique } from 'sequelize-typescript';
 
+/** Personas del equipo que entran al admin. El chat público no necesita cuenta. */
 @DefaultScope(() => ({ attributes: { exclude: ['passwordHash'] } }))
 @Table({ tableName: 'users' })
 export class User extends Model {

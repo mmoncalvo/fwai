@@ -33,13 +33,13 @@ describe('cuentas', () => {
     expect(me.body.data.user).toMatchObject({ name: 'Ana', email: 'ana@ejemplo.uy' });
   });
 
-  it('no permite registrar dos veces el mismo correo', async () => {
-    const r = await request(app).post('/api/auth/register').send({ name: 'Ana', email: 'ana@ejemplo.uy', password: 'secreta123' });
-    expect(r.status).toBe(409);
+  it('cierra el registro después de la primera cuenta', async () => {
+    const r = await request(app).post('/api/auth/register').send({ name: 'Otra', email: 'otra@ejemplo.uy', password: 'secreta123' });
+    expect(r.status).toBe(403);
   });
 
   it('valida los datos con zod', async () => {
-    const r = await request(app).post('/api/auth/register').send({ name: 'A', email: 'no', password: '1' });
+    const r = await request(app).post('/api/auth/login').send({ email: 'no', password: '' });
     expect(r.status).toBe(400);
     expect(r.body.error).toBe('Datos inválidos');
   });

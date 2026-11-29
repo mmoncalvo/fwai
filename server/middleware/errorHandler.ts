@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 
 export class HttpError extends Error {
@@ -15,6 +16,10 @@ export function notFound(_req: Request, res: Response) {
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) return res.status(err.status).json({ success: false, error: err.message });
   if (err instanceof ZodError) return res.status(400).json({ success: false, error: 'Datos inválidos', details: err.issues });
+  if (err instanceof MulterError) {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'La foto supera los 10 MB' : err.code === 'LIMIT_FILE_COUNT' ? 'Demasiadas fotos en una sola subida' : 'No se pudo recibir el archivo';
+    return res.status(400).json({ success: false, error: message });
+  }
   if (err instanceof SyntaxError) return res.status(400).json({ success: false, error: 'JSON inválido' });
   console.error(err);
   res.status(500).json({ success: false, error: 'Error interno' });
