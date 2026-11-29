@@ -12,54 +12,61 @@ export function gemini() {
 }
 
 const MAX_STEPS = 10;
+const FIRST_CHUNK_MS = 25_000;
 
 /**
- * La capa gratuita limita pedidos por minuto (429) y a veces el modelo está saturado (503):
- * reintenta con espera creciente y, si sigue fallando, pasa al siguiente modelo de reserva.
+ * La capa gratuita limita pedidos por minuto y por día (429, por modelo) y a veces el modelo
+ * está saturado (503). Se prueba la lista de modelos en orden: el que falla queda en pausa un
+ * rato (1 h si agotó el cupo diario, 1 min si el del minuto, 2 min si está saturado) y el
+ * siguiente pedido arranca directamente por uno que ande.
  */
-// Último modelo que respondió cuando el principal falló: se usa primero durante un rato
-// para no esperar en cada pedido a un modelo saturado.
-let workingModel: { model: string; until: number } | null = null;
-// Modelos sin cupo gratuito (el límite diario es por modelo): se saltean un rato.
-const exhausted = new Map<string, number>();
+const paused = new Map<string, number>();
+let lastGood: string | null = null;
 
-async function withRetry<T>(fn: (model: string) => Promise<T>, opts: { only?: string } = {}, retries = 2): Promise<T> {
+function modelOrder() {
   const all = [config.geminiModel, ...config.geminiFallbackModels.filter((m) => m !== config.geminiModel)];
-  const recent = workingModel && workingModel.until > Date.now() ? workingModel.model : null;
-  // Dentro de un mismo turno no se cambia de modelo: las firmas de pensamiento son de cada modelo.
-  const available = all.filter((m) => (exhausted.get(m) ?? 0) < Date.now());
-  const ordered = recent && available.includes(recent) ? [recent, ...available.filter((m) => m !== recent)] : available;
-  const models = opts.only ? [opts.only] : ordered.length ? ordered : all;
+  const available = all.filter((m) => (paused.get(m) ?? 0) < Date.now());
+  const ordered = lastGood && available.includes(lastGood) ? [lastGood, ...available.filter((m) => m !== lastGood)] : available;
+  // Si todos están en pausa, se prueban igual (la pausa es una estimación).
+  return ordered.length ? ordered : all;
+}
+
+async function withRetry<T>(fn: (model: string) => Promise<T>, opts: { models?: string[] } = {}): Promise<T> {
   let quota = false;
-  for (const model of models) {
-    for (let attempt = 0; attempt < retries; attempt++) {
+  for (const model of opts.models ?? modelOrder()) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const result = await fn(model);
-        if (model !== config.geminiModel) workingModel = { model, until: Date.now() + 10 * 60_000 };
-        else workingModel = null;
+        lastGood = model;
         return result;
       } catch (err) {
         const status = (err as { status?: number }).status;
         const message = (err as Error).message ?? '';
         const isQuota = status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(message);
-        // Saturado, caído o sin respuesta a tiempo: conviene probar de nuevo u otro modelo.
-        const busy = status === 503 || status === 500 || status === 504 || /UNAVAILABLE|overloaded|high demand|abort|timeout|fetch failed/i.test(message);
-        if (!isQuota && !busy) throw err;
+        const busy = status === 503 || status === 500 || status === 504 || /UNAVAILABLE|overloaded|high demand/i.test(message);
+        const network = /abort|timeout|fetch failed|ECONNRESET|socket/i.test(message);
+        if (!isQuota && !busy && !network) throw err;
         quota ||= isQuota;
-        // Sin cupo para hoy: ese modelo queda afuera una hora y se pasa al siguiente.
-        if (isQuota && /per day|PerDay/i.test(message)) {
-          exhausted.set(model, Date.now() + 60 * 60_000);
-          break;
+        if (lastGood === model) lastGood = null;
+        // Un corte de red merece un segundo intento con el mismo modelo; lo demás pasa al siguiente.
+        if (network && !/abort|timeout/i.test(message) && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
         }
-        // Si no contestó a tiempo, no vale la pena esperar otra vez al mismo modelo.
-        if (/abort|timeout/i.test(message)) break;
-        if (attempt < retries - 1) await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** attempt, 10_000)));
+        const pause = isQuota ? (/per ?day|PerDay/i.test(message) ? 60 : 1) : busy ? 2 : /abort|timeout/i.test(message) ? 5 : 0.5;
+        paused.set(model, Date.now() + pause * 60_000);
+        break;
       }
     }
     console.warn(`[gemini] ${model} no responde, pruebo el siguiente modelo`);
   }
   throw new Error(quota ? 'Se alcanzó el límite gratuito de Gemini. Probá de nuevo en unos minutos.' : 'Gemini está saturado en este momento. Probá de nuevo en unos minutos.');
 }
+
+/** Saca las firmas de pensamiento: son de cada modelo y otro modelo las rechaza. */
+const withoutSignatures = (contents: Content[]): Content[] =>
+  contents.map((c) => ({ ...c, parts: (c.parts ?? []).filter((p) => !p.thought).map(({ thoughtSignature: _sig, ...p }) => p) }));
+
 const functionDeclarations = TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters }));
 
 export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<string> {
@@ -74,17 +81,49 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
   let turnModel: string | undefined;
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = await withRetry(
-      (model) => {
-        turnModel = model;
-        return api.models.generateContentStream({
+    // Se pide la respuesta y se espera el primer fragmento dentro del reintento: los errores
+    // de cupo o saturación llegan ahí, antes de mostrar texto.
+    const open = async (model: string, body: Content[]) => {
+      // Un modelo saturado a veces no contesta nada: si no empieza en 25 s, se corta y se pasa al siguiente.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error('timeout: el modelo no empezó a responder')), FIRST_CHUNK_MS);
+      try {
+        const stream = await api.models.generateContentStream({
           model,
-          contents,
-          config: { systemInstruction: turn.system, tools: [{ functionDeclarations }], httpOptions: { apiVersion: 'v1beta', timeout: 90_000 } },
+          contents: body,
+          config: {
+            systemInstruction: turn.system,
+            tools: [{ functionDeclarations }],
+            abortSignal: controller.signal,
+            httpOptions: { apiVersion: 'v1beta', timeout: 90_000 },
+          },
         });
-      },
-      { only: turnModel },
-    );
+        const iterator = stream[Symbol.asyncIterator]();
+        const first = await iterator.next();
+        turnModel = model;
+        return { iterator, first };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let opened: Awaited<ReturnType<typeof open>>;
+    if (!turnModel) {
+      opened = await withRetry((model) => open(model, contents));
+    } else {
+      // A mitad de turno se sigue con el mismo modelo; si falla, se pasa a otro sin las firmas.
+      const current = turnModel;
+      opened = await withRetry((model) => open(model, contents), { models: [current] }).catch(() => {
+        contents.splice(0, contents.length, ...withoutSignatures(contents));
+        return withRetry((model) => open(model, contents), { models: modelOrder().filter((m) => m !== current) });
+      });
+    }
+    const stream = (async function* () {
+      let next = opened.first;
+      while (!next.done) {
+        yield next.value;
+        next = await opened.iterator.next();
+      }
+    })();
 
     // Se guardan las partes tal cual llegan (incluidas las firmas de pensamiento) para devolverlas en el turno siguiente.
     const modelParts: Part[] = [];
