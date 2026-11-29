@@ -13,21 +13,33 @@ export function gemini() {
 
 const MAX_STEPS = 10;
 
-/** La capa gratuita limita pedidos por minuto: ante 429 reintenta con espera creciente. */
-async function withRetry<T>(fn: () => Promise<T>, retries = 3): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      const status = (err as { status?: number }).status;
-      const quota = status === 429 || /quota|RESOURCE_EXHAUSTED/i.test((err as Error).message ?? '');
-      if (!quota || attempt >= retries - 1) {
-        if (quota) throw new Error('Se alcanzó el límite gratuito de Gemini. Probá de nuevo en unos minutos.');
-        throw err;
+/**
+ * La capa gratuita limita pedidos por minuto (429) y a veces el modelo está saturado (503):
+ * reintenta con espera creciente y, si sigue fallando, pasa al siguiente modelo de reserva.
+ */
+async function withRetry<T>(fn: (model: string) => Promise<T>, retries = 2): Promise<T> {
+  const models = [config.geminiModel, ...config.geminiFallbackModels.filter((m) => m !== config.geminiModel)];
+  let quota = false;
+  for (const model of models) {
+    for (let attempt = 0; attempt < retries; attempt++) {
+      try {
+        return await fn(model);
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        const message = (err as Error).message ?? '';
+        const isQuota = status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(message);
+        // Saturado, caído o sin respuesta a tiempo: conviene probar de nuevo u otro modelo.
+        const busy = status === 503 || status === 500 || status === 504 || /UNAVAILABLE|overloaded|high demand|abort|timeout|fetch failed/i.test(message);
+        if (!isQuota && !busy) throw err;
+        quota ||= isQuota;
+        // Si no contestó a tiempo, no vale la pena esperar otra vez al mismo modelo.
+        if (/abort|timeout/i.test(message)) break;
+        if (attempt < retries - 1) await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** attempt, 10_000)));
       }
-      await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 8000)));
     }
+    console.warn(`[gemini] ${model} no responde, pruebo el siguiente modelo`);
   }
+  throw new Error(quota ? 'Se alcanzó el límite gratuito de Gemini. Probá de nuevo en unos minutos.' : 'Gemini está saturado en este momento. Probá de nuevo en unos minutos.');
 }
 const functionDeclarations = TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters }));
 
@@ -42,10 +54,10 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
   let finalText = '';
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = await withRetry(() => api.models.generateContentStream({
-      model: config.geminiModel,
+    const stream = await withRetry((model) => api.models.generateContentStream({
+      model,
       contents,
-      config: { systemInstruction: turn.system, tools: [{ functionDeclarations }] },
+      config: { systemInstruction: turn.system, tools: [{ functionDeclarations }], httpOptions: { apiVersion: 'v1beta', timeout: 90_000 } },
     }));
 
     // Se guardan las partes tal cual llegan (incluidas las firmas de pensamiento) para devolverlas en el turno siguiente.
@@ -95,10 +107,11 @@ export async function geminiJson<T>(system: string, prompt: string, schema: Reco
   if (!api) throw new Error('Falta GEMINI_API_KEY');
   // Con videoUrl (YouTube), Gemini mira el video además de leer el texto.
   const parts: Part[] = opts.videoUrl ? [{ fileData: { fileUri: opts.videoUrl, mimeType: 'video/*' } }, { text: prompt }] : [{ text: prompt }];
-  const res = await withRetry(() => api.models.generateContent({
-    model: config.geminiModel,
+  const res = await withRetry((model) => api.models.generateContent({
+    model,
     contents: [{ role: 'user', parts }],
-    config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: schema },
+    // Mirar un video lleva más de un minuto; sin video alcanza con menos.
+    config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: schema, httpOptions: { apiVersion: 'v1beta', timeout: opts.videoUrl ? 300_000 : 90_000 } },
   }));
   if (!res.text) throw new Error('El modelo no devolvió contenido');
   return JSON.parse(res.text) as T;

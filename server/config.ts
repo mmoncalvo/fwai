@@ -61,6 +61,11 @@ export const config = {
   llmProvider: llmProvider(),
   geminiApiKey: isTest ? '' : (process.env.GEMINI_API_KEY?.trim() ?? ''),
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
+  /** Modelos de reserva cuando el principal está saturado (503) o sin cupo, separados por coma. */
+  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.7-flash,gemini-2.5-flash')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean),
   anthropicApiKey: isTest ? '' : (process.env.ANTHROPIC_API_KEY?.trim() ?? ''),
   anthropicModel: process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-5',
   /**
