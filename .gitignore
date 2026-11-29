@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+coverage/
+uploads/
+database.sqlite
+database.sqlite-journal
+.env.bak-*
