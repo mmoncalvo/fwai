@@ -24,9 +24,9 @@ async function say(message: string, session?: { id: string; visitorToken: string
 }
 
 describe('stock y conocimiento de ejemplo', () => {
-  it('carga los 35 relojes con fotos y créditos', async () => {
+  it('carga los 44 relojes con fotos y créditos', async () => {
     const r = await request(app).get('/api/watches');
-    expect(r.body.data).toHaveLength(35);
+    expect(r.body.data).toHaveLength(44);
     for (const w of r.body.data) expect(w.images.length).toBeGreaterThan(0);
     expect(r.body.data[0].images[0]).toMatchObject({ credit: expect.any(String), license: expect.any(String) });
     const img = await request(app).get(r.body.data[0].images[0].url);
@@ -127,6 +127,7 @@ describe('admin', () => {
     expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(201);
     expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(409);
     const list = await request(app).get('/api/admin/channels').set(auth(token));
-    expect(list.body.data).toHaveLength(1);
+    // Los dos canales de ejemplo más el nuevo
+    expect(list.body.data).toHaveLength(3);
   });
 });

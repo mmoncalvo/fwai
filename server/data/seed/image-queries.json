@@ -165,5 +165,143 @@
       "Hublot watch",
       "Hublot Big Bang wristwatch"
     ]
+  },
+  {
+    "slug": "tudor-black-bay-58-m79030n",
+    "queries": [
+      "Tudor Black Bay 58",
+      "Tudor Black Bay Fifty-Eight",
+      "Tudor 79030"
+    ]
+  },
+  {
+    "slug": "tudor-black-bay-gmt-m79830rb",
+    "queries": [
+      "Tudor Black Bay GMT",
+      "Tudor 79830"
+    ]
+  },
+  {
+    "slug": "tudor-black-bay-chrono-m79360n",
+    "queries": [
+      "Tudor Black Bay Chrono",
+      "Tudor 79360"
+    ]
+  },
+  {
+    "slug": "tudor-north-flag-m91210n",
+    "queries": [
+      "Tudor North Flag"
+    ]
+  },
+  {
+    "slug": "tudor-black-bay-m79230r",
+    "queries": [
+      "Tudor Black Bay 79230",
+      "Tudor Heritage Black Bay"
+    ]
+  },
+  {
+    "slug": "rolex-submariner-date-126610lv",
+    "queries": [
+      "Rolex Submariner 126610LV",
+      "Rolex Submariner Starbucks",
+      "Rolex Submariner green ceramic"
+    ]
+  },
+  {
+    "slug": "rolex-day-date-228238",
+    "queries": [
+      "Rolex Day-Date 40",
+      "Rolex Day-Date",
+      "Rolex President watch"
+    ]
+  },
+  {
+    "slug": "rolex-oyster-perpetual-124300",
+    "queries": [
+      "Rolex Oyster Perpetual 41",
+      "Rolex Oyster Perpetual 124300",
+      "Rolex Oyster Perpetual"
+    ]
+  },
+  {
+    "slug": "hublot-big-bang",
+    "queries": [
+      "Hublot Big Bang",
+      "Hublot King Power"
+    ]
+  },
+  {
+    "slug": "richard-mille-rm-030",
+    "queries": [
+      "Richard Mille RM 030",
+      "Richard Mille RM",
+      "Richard Mille watch"
+    ]
+  },
+  {
+    "slug": "a-lange-sohne-lange-1",
+    "queries": [
+      "Lange 1 watch",
+      "A. Lange & Söhne Lange 1",
+      "Lange Söhne Lange 1"
+    ]
+  },
+  {
+    "slug": "h-moser-endeavour",
+    "queries": [
+      "Moser Endeavour",
+      "H. Moser & Cie"
+    ]
+  },
+  {
+    "slug": "tag-heuer-monaco",
+    "queries": [
+      "TAG Heuer Monaco",
+      "Heuer Monaco"
+    ]
+  },
+  {
+    "slug": "tag-heuer-carrera",
+    "queries": [
+      "TAG Heuer Carrera",
+      "Heuer Carrera"
+    ]
+  },
+  {
+    "slug": "universal-geneve-polerouter",
+    "queries": [
+      "Universal Genève Polerouter",
+      "Universal Geneve Polerouter"
+    ]
+  },
+  {
+    "slug": "franck-muller-vanguard",
+    "queries": [
+      "Franck Muller Vanguard",
+      "Franck Muller"
+    ]
+  },
+  {
+    "slug": "jacob-co-epic-x",
+    "queries": [
+      "Jacob & Co watch",
+      "Jacob & Co Epic X"
+    ]
+  },
+  {
+    "slug": "omega-seamaster-diver-300m-210-30-42-20-01-001",
+    "queries": [
+      "Omega Seamaster Diver 300M 2018",
+      "Omega Seamaster 210.30",
+      "Omega Seamaster Diver 300M"
+    ]
+  },
+  {
+    "slug": "omega-seamaster-aqua-terra",
+    "queries": [
+      "Omega Seamaster Aqua Terra"
+    ]
   }
 ]

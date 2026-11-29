@@ -15,7 +15,7 @@ El código está en inglés: nombres de archivos, variables, tipos, tablas y col
 - `npm start` — producción (`NODE_ENV=production`, sirve `dist/`)
 - `npm run lint` — **solo chequeo de tipos** (`tsc --noEmit`)
 - `npm test` — pruebas de la API (vitest + supertest, SQLite temporal); `npm run test:pg` contra Postgres
-- `npm run db:seed` — **borra la base** y carga los datos de ejemplo (admin, 35 relojes con fotos, fuentes y notas demo)
+- `npm run db:seed` — **borra la base** y carga los datos de ejemplo (admin, 44 relojes con fotos, fuentes y notas demo, y los canales de Ferlazzo Watches y CRM Jewelers)
 - `npm run sources:sync` — lee los canales activos (vista pública) y procesa las fuentes nuevas con la IA
 
 Correr `npm run lint` y `npm test` antes de cada commit.

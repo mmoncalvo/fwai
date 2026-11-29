@@ -1029,5 +1029,262 @@
       "Full set"
     ],
     "status": "available"
+  },
+  {
+    "slug": "tudor-black-bay-58-18k-m79018v",
+    "brand": "Tudor",
+    "model": "Black Bay Fifty-Eight 18K",
+    "reference": "M79018V-0001",
+    "caliber": "MT5400",
+    "movement": "automatic",
+    "caseSizeMm": 39,
+    "caseMaterial": "Oro amarillo 18k",
+    "dial": "Verde con índices aplicados",
+    "strap": "Brazalete de oro amarillo 18k",
+    "waterResistanceM": 200,
+    "year": 2022,
+    "condition": "excellent",
+    "boxPapers": "full_set",
+    "priceUsd": 31500,
+    "styles": [
+      "diver",
+      "sport"
+    ],
+    "description": "El primer Tudor con caja y brazalete enteramente de oro: el Black Bay de 39 mm con calibre de manufactura MT5400 certificado COSC y 70 horas de reserva. Una forma distinta de llevar un buzo de oro, más discreta que un Submariner de oro y con la historia propia que Tudor viene construyendo desde que dejó de ser 'la hermana de Rolex'.",
+    "highlights": [
+      "Primer Tudor íntegramente de oro 18k",
+      "Calibre de manufactura MT5400, COSC, 70 h de reserva",
+      "Full set de 2022"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "tudor-black-bay-chrono-m79350",
+    "brand": "Tudor",
+    "model": "Black Bay Chrono",
+    "reference": "M79350-0001",
+    "caliber": "MT5813",
+    "movement": "automatic",
+    "caseSizeMm": 41,
+    "caseMaterial": "Acero",
+    "dial": "Negro con subesferas",
+    "strap": "Brazalete de acero",
+    "waterResistanceM": 200,
+    "year": 2018,
+    "condition": "very_good",
+    "boxPapers": "full_set",
+    "priceUsd": 4300,
+    "styles": [
+      "chronograph",
+      "sport",
+      "everyday"
+    ],
+    "description": "El cronógrafo deportivo de Tudor con el calibre MT5813, basado en el B01 de Breitling con rueda de columnas y 70 horas de reserva. La alternativa razonable para quien mira un Daytona pero no quiere pagar su precio de mercado: mismo espíritu de cronógrafo de acero con bisel taquimétrico, a una fracción del costo.",
+    "highlights": [
+      "Calibre MT5813 con rueda de columnas y COSC",
+      "200 m de hermeticidad, raro en un cronógrafo",
+      "Alternativa accesible al Daytona"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "tudor-north-flag-m91210n",
+    "brand": "Tudor",
+    "model": "North Flag",
+    "reference": "M91210N-0001",
+    "caliber": "MT5621",
+    "movement": "automatic",
+    "caseSizeMm": 40,
+    "caseMaterial": "Acero con anillo de cerámica",
+    "dial": "Negro con indicador de reserva de marcha",
+    "strap": "Correa de cuero negra",
+    "waterResistanceM": 100,
+    "year": 2016,
+    "condition": "very_good",
+    "boxPapers": "full_set",
+    "priceUsd": 2900,
+    "styles": [
+      "everyday",
+      "sport"
+    ],
+    "description": "El primer Tudor con calibre de manufactura (MT5621), con reserva de marcha visible en la esfera y fondo transparente. Fue discontinuado y en 2026 se habló de su regreso, lo que lo volvió a poner en el radar de los coleccionistas. Un reloj de uso diario con personalidad propia y a un precio todavía razonable.",
+    "highlights": [
+      "Primer calibre de manufactura de Tudor",
+      "Indicador de reserva de marcha (70 h)",
+      "Modelo discontinuado con interés creciente"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "rolex-oyster-perpetual-126000-celebration",
+    "brand": "Rolex",
+    "model": "Oyster Perpetual 36 Celebration",
+    "reference": "126000",
+    "nickname": "Celebration",
+    "caliber": "3230",
+    "movement": "automatic",
+    "caseSizeMm": 36,
+    "caseMaterial": "Acero Oystersteel",
+    "dial": "Turquesa laqueada con burbujas multicolores",
+    "strap": "Brazalete Oyster de acero",
+    "waterResistanceM": 100,
+    "year": 2023,
+    "condition": "excellent",
+    "boxPapers": "full_set",
+    "priceUsd": 24500,
+    "styles": [
+      "everyday",
+      "dress"
+    ],
+    "description": "El Oyster Perpetual con la esfera 'Celebration' de burbujas de colores que Rolex presentó en 2023 y que casi nadie consigue en boutique. Es el Rolex más simple en lo técnico, sin fecha ni complicaciones, pero la esfera lo convirtió en una de las piezas más buscadas: el mercado paga varias veces su precio de lista solo por el dial.",
+    "highlights": [
+      "Esfera Celebration, muy difícil de conseguir",
+      "Calibre 3230 con 70 h de reserva",
+      "Full set de 2023"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "rolex-day-date-oysterquartz-19018",
+    "brand": "Rolex",
+    "model": "Day-Date Oysterquartz",
+    "reference": "19018",
+    "nickname": "President Oysterquartz",
+    "caliber": "5055",
+    "movement": "quartz",
+    "caseSizeMm": 36,
+    "caseMaterial": "Oro amarillo 18k",
+    "dial": "Plateado con índices de bastón",
+    "strap": "Brazalete President de oro 18k",
+    "waterResistanceM": 100,
+    "year": 1984,
+    "condition": "very_good",
+    "boxPapers": "papers_only",
+    "priceUsd": 23500,
+    "styles": [
+      "dress",
+      "vintage"
+    ],
+    "description": "El Day-Date de cuarzo de Rolex, de la época en que la marca respondió a la crisis del cuarzo con un movimiento propio y terminado como uno mecánico. Caja angulosa integrada al brazalete President, día y fecha en ventanas. Una curiosidad de coleccionista: un 'Presidente' de oro con mucha historia y menos visto que el automático.",
+    "highlights": [
+      "Calibre de cuarzo 5055 de manufactura Rolex",
+      "Caja y brazalete integrados de oro 18k",
+      "Producción limitada de 1977 a 2001"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "richard-mille-rm-030",
+    "brand": "Richard Mille",
+    "model": "RM 030 Automatic",
+    "reference": "RM 030",
+    "caliber": "RMAR1",
+    "movement": "automatic",
+    "caseSizeMm": 42.7,
+    "caseMaterial": "Cerámica azul y titanio",
+    "dial": "Esqueletizado",
+    "strap": "Correa de caucho blanca",
+    "waterResistanceM": 50,
+    "year": 2018,
+    "condition": "excellent",
+    "boxPapers": "full_set",
+    "priceUsd": 165000,
+    "styles": [
+      "sport"
+    ],
+    "description": "El RM 030 con su rotor de geometría variable desembragable: el reloj deja de darse cuerda solo cuando el barrilete está lleno, para no forzar el resorte. Caja tonneau de cerámica azul con titanio, ultraliviana, y un movimiento esqueletizado que se ve entero. Es el tipo de reloj que lucen deportistas como LeBron James y que se compra tanto por ingeniería como por presencia.",
+    "highlights": [
+      "Rotor desembragable: patente de Richard Mille",
+      "Movimiento esqueletizado RMAR1 con 55 h de reserva",
+      "Full set de 2018"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "tag-heuer-monaco-caw211p",
+    "brand": "TAG Heuer",
+    "model": "Monaco Calibre 11",
+    "reference": "CAW211P.FC6356",
+    "nickname": "Steve McQueen",
+    "caliber": "Calibre 11",
+    "movement": "automatic",
+    "caseSizeMm": 39,
+    "caseMaterial": "Acero",
+    "dial": "Azul con subesferas blancas",
+    "strap": "Correa de cuero azul",
+    "waterResistanceM": 100,
+    "year": 2020,
+    "condition": "excellent",
+    "boxPapers": "full_set",
+    "priceUsd": 5400,
+    "styles": [
+      "chronograph",
+      "sport"
+    ],
+    "description": "El cronógrafo cuadrado que Steve McQueen usó en la película Le Mans, con la corona a la izquierda como el original de 1969 y el Calibre 11, heredero del primer cronógrafo automático. Un diseño que nadie confunde y que suma la historia de Heuer con el automovilismo, la misma que llevó a la marca a dedicarle relojes a Fangio.",
+    "highlights": [
+      "Diseño de 1969 con corona a la izquierda",
+      "Calibre 11, heredero del primer cronógrafo automático",
+      "Full set de 2020"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "tag-heuer-carrera-cv2010",
+    "brand": "TAG Heuer",
+    "model": "Carrera Chronograph",
+    "reference": "CV2010.BA0794",
+    "caliber": "Calibre 16",
+    "movement": "automatic",
+    "caseSizeMm": 41,
+    "caseMaterial": "Acero",
+    "dial": "Negro con subesferas plateadas",
+    "strap": "Brazalete de acero",
+    "waterResistanceM": 100,
+    "year": 2011,
+    "condition": "good",
+    "boxPapers": "watch_only",
+    "priceUsd": 2400,
+    "styles": [
+      "chronograph",
+      "sport",
+      "everyday"
+    ],
+    "description": "El Carrera cronógrafo con el Calibre 16 (base Valjoux 7750), robusto y fácil de mantener en cualquier relojero. Bisel taquimétrico negro, buen tamaño para todos los días y una de las formas más accesibles de tener un cronógrafo suizo automático con historia en las carreras.",
+    "highlights": [
+      "Calibre 16 (base Valjoux 7750), service sencillo",
+      "Nombre tomado de la Carrera Panamericana",
+      "Precio de entrada a los cronógrafos suizos"
+    ],
+    "status": "available"
+  },
+  {
+    "slug": "omega-seamaster-aqua-terra-231-10-42-21-02-003",
+    "brand": "Omega",
+    "model": "Seamaster Aqua Terra 150M",
+    "reference": "231.10.42.21.02.003",
+    "caliber": "8500 Co-Axial",
+    "movement": "automatic",
+    "caseSizeMm": 41.5,
+    "caseMaterial": "Acero",
+    "dial": "Plateado con líneas 'teca' verticales",
+    "strap": "Brazalete de acero",
+    "waterResistanceM": 150,
+    "year": 2015,
+    "condition": "very_good",
+    "boxPapers": "full_set",
+    "priceUsd": 4400,
+    "styles": [
+      "everyday",
+      "dress",
+      "sport"
+    ],
+    "description": "El Seamaster para todos los días: esfera con el diseño de cubierta de teca, calibre Co-Axial 8500 con fondo transparente y un perfil que va bien con traje o con remera. Para quien compara Omega con Tudor buscando un solo reloj, el Aqua Terra es la opción más versátil de la familia Seamaster.",
+    "highlights": [
+      "Calibre Co-Axial 8500 con fondo transparente",
+      "Esfera 'teca' inspirada en los veleros",
+      "Full set de 2015"
+    ],
+    "status": "available"
   }
 ]

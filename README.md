@@ -37,8 +37,9 @@ La lectura corre sola cada `SYNC_INTERVAL_HOURS` horas (12 por defecto, 0 la apa
 `npm run db:seed` borra la base y carga:
 
 - Admin `admin@demo.uy` / `demo12345` (el registro queda cerrado después de la primera cuenta).
-- 35 relojes (`server/data/seed/watches.json`) con 68 fotos en `data/images/watches/`. Las fotos son de Wikimedia Commons con licencia libre, revisadas una por una; autor y licencia en `server/data/seed/image-credits.json` y en la ficha de cada reloj. Para regenerarlas: `scripts/commons-candidates.ts`, `scripts/contact-sheet.ts` (revisión visual) y `scripts/commons-pick.ts` con `image-picks.json`.
+- 44 relojes (`server/data/seed/watches.json`) con 79 fotos en `data/images/watches/`. Las fotos son de Wikimedia Commons con licencia libre, revisadas una por una; autor y licencia en `server/data/seed/image-credits.json` y en la ficha de cada reloj. Para regenerarlas: `scripts/commons-candidates.ts`, `scripts/contact-sheet.ts` (revisión visual) y `scripts/commons-pick.ts` con `image-picks.json`.
 - 8 fuentes de prueba con 24 notas (`server/data/seed/sources.json`), marcadas como contenido demo: no son transcripciones reales.
+- Dos canales reales de YouTube ya cargados, Ferlazzo Watches y CRM Jewelers en Español: `npm run sources:sync` trae sus últimos videos (título y descripción quedan en la memoria al instante) y, con `GEMINI_API_KEY`, Gemini mira cada video y saca notas de lo que se dice.
 
 ## Estructura
 

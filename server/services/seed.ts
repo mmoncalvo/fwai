@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { initDb } from '../db.js';
-import { KnowledgeNote, Source, User, Watch } from '../models/index.js';
+import { Channel, KnowledgeNote, Source, User, Watch } from '../models/index.js';
 import { segmentForPrice, type WatchImage } from '../../shared/watches.js';
 import { reindexAll } from './memory.js';
 import type { NoteTopic, SourceKind } from '../../shared/knowledge.js';
@@ -44,6 +44,12 @@ export async function seed() {
     const source = await Source.create({ ...data, url: null, status: 'processed', isDemo: true });
     await KnowledgeNote.bulkCreate(notes.map((n) => ({ ...n, sourceId: source.id })));
   }
+  // Canales reales de relojería en español: `npm run sources:sync` (o el admin) lee sus videos
+  // públicos y la IA aprende de ellos.
+  await Channel.bulkCreate([
+    { platform: 'youtube', handle: '@ferlazzowatches', name: 'Ferlazzo Watches', externalId: 'UC_uGAseuZ1gEcT_ZGrADP6A' },
+    { platform: 'youtube', handle: 'https://www.youtube.com/channel/UCK7gbvgCcHdX43V1LTCdjFg', name: 'CRM Jewelers en Español', externalId: 'UCK7gbvgCcHdX43V1LTCdjFg' },
+  ]);
   // Memoria semántica de lo cargado (no corre en las pruebas ni con EMBEDDINGS=off)
   return { chunks: await reindexAll() };
 }

@@ -8,13 +8,16 @@ import sharp from 'sharp';
 const CANDIDATES = path.resolve('data/images/candidates');
 const OUT = path.resolve('data/images/watches');
 const picks = JSON.parse(await fs.readFile('server/data/seed/image-picks.json', 'utf8')) as Record<string, string[]>;
-// Dos tandas de candidatas: data/images/candidates y data/images/candidates-more (prefijo "more/").
+// Tres tandas de candidatas: data/images/candidates, candidates-more (prefijo "more/") y
+// candidates-new (prefijo "new/").
 type Candidate = { file: string; title: string; license: string; artist: string; source: string };
 const MORE = path.resolve('data/images/candidates-more');
+const NEW = path.resolve('data/images/candidates-new');
 const readList = async (dir: string, prefix: string) =>
   (JSON.parse(await fs.readFile(path.join(dir, 'candidates.json'), 'utf8').catch(() => '[]')) as Candidate[]).map((c) => ({ ...c, file: prefix + c.file }));
-const list = [...(await readList(CANDIDATES, '')), ...(await readList(MORE, 'more/'))];
-const fileOf = (name: string) => (name.startsWith('more/') ? path.join(MORE, name.slice(5)) : path.join(CANDIDATES, name));
+const list = [...(await readList(CANDIDATES, '')), ...(await readList(MORE, 'more/')), ...(await readList(NEW, 'new/'))];
+const fileOf = (name: string) =>
+  name.startsWith('more/') ? path.join(MORE, name.slice(5)) : name.startsWith('new/') ? path.join(NEW, name.slice(4)) : path.join(CANDIDATES, name);
 await fs.mkdir(OUT, { recursive: true });
 
 const credits: Record<string, { file: string; credit: string; license: string; sourceUrl: string }[]> = {};

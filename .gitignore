@@ -10,3 +10,4 @@ database.sqlite
 database.sqlite-journal
 .env.bak-*
 /data/images/candidates-more/
+/data/images/candidates-new/
