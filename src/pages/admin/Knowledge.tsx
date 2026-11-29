@@ -18,6 +18,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
 import { useTitle } from '@/hooks/useTitle'
 
+interface MemoryHit {
+  kind: 'note' | 'passage'
+  title: string
+  content: string
+  topic?: NoteTopic
+  brands?: string[]
+  source: string
+}
+
 type Draft = { id?: string; topic: NoteTopic; title: string; content: string; brands: string; tags: string }
 const EMPTY: Draft = { topic: 'buying_criteria', title: '', content: '', brands: '', tags: '' }
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
@@ -32,8 +41,9 @@ export default function Knowledge() {
     const t = setTimeout(() => setQuery(q.trim()), 300)
     return () => clearTimeout(t)
   }, [q])
-  const path = `/admin/notes${query ? `?q=${encodeURIComponent(query)}` : sourceId ? `?sourceId=${sourceId}` : ''}`
-  const { data, error, loading, reload } = useApi<KnowledgeNoteDTO[]>(path)
+  const { data, error, loading, reload } = useApi<KnowledgeNoteDTO[]>(`/admin/notes${sourceId ? `?sourceId=${sourceId}` : ''}`)
+  // Con texto se prueba la memoria tal como la consulta el experto (significado + palabras)
+  const memory = useApi<MemoryHit[]>(query.length >= 2 ? `/admin/memory/search?q=${encodeURIComponent(query)}` : null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [draftError, setDraftError] = useState<string | null>(null)
 
@@ -77,11 +87,37 @@ export default function Knowledge() {
         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Probá como busca el experto: 'precio gmt', 'falsificación'…" className="pl-9" />
       </div>
+      {query.length >= 2 && (
+        <section className="space-y-3">
+          <p className="text-sm text-muted-foreground">Lo que encontraría el experto para “{query}”, por significado y por palabras:</p>
+          {memory.error && <ErrorAlert message={memory.error} />}
+          {memory.loading ? (
+            <LoadingRows rows={4} />
+          ) : !memory.data?.length ? (
+            <p className="text-sm text-muted-foreground">Nada en la memoria para esa búsqueda.</p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {memory.data.map((h, i) => (
+                <Card key={i} className="gap-2 py-4">
+                  <CardContent className="space-y-1.5 text-sm">
+                    <div className="flex items-center gap-2">
+                      <Badge variant={h.kind === 'note' ? 'accent' : 'secondary'}>{h.kind === 'note' ? (h.topic ? NOTE_TOPIC_LABELS[h.topic] : 'Nota') : 'Fragmento de fuente'}</Badge>
+                      <span className="truncate text-xs text-muted-foreground">{h.source}</span>
+                    </div>
+                    {h.kind === 'note' && <p className="font-semibold">{h.title}</p>}
+                    <p className="line-clamp-4 leading-relaxed text-muted-foreground">{h.content}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       {error && <ErrorAlert message={error} />}
-      {loading ? (
+      {query.length >= 2 ? null : loading ? (
         <LoadingRows rows={6} />
       ) : !data?.length ? (
-        <p className="text-sm text-muted-foreground">No hay notas{query ? ' para esa búsqueda' : ''}.</p>
+        <p className="text-sm text-muted-foreground">No hay notas.</p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.map((n) => (

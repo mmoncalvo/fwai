@@ -5,6 +5,7 @@ import type { SourceKind } from '../../shared/knowledge.js';
 import { extractSource } from './expert/extract.js';
 import { currentEngine } from './expert/index.js';
 import { sleep } from './scrape/http.js';
+import { indexLater, indexSource } from './memory.js';
 import { instagramPost, socialProfile, tiktokVideo } from './scrape/social.js';
 import { listYoutubeVideos, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, type ScrapedItem } from './scrape/youtube.js';
 
@@ -12,7 +13,8 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
   let created = 0;
   for (const item of items) {
     if (await Source.findOne({ where: { url: item.url } })) continue;
-    await Source.create({ kind, title: item.title.slice(0, 200), channel: channelName, url: item.url, publishedAt: item.publishedAt, content: item.content.slice(0, 200_000) });
+    const source = await Source.create({ kind, title: item.title.slice(0, 200), channel: channelName, url: item.url, publishedAt: item.publishedAt, content: item.content.slice(0, 200_000) });
+    indexLater(() => indexSource(source));
     created++;
   }
   return created;
@@ -65,7 +67,9 @@ export async function sourceFromUrl(url: string) {
           })();
   const existing = await Source.findOne({ where: { url: item.url } });
   if (existing) return existing;
-  return Source.create({ kind, title: item.title.slice(0, 200), channel: null, url: item.url, publishedAt: item.publishedAt, content: item.content });
+  const source = await Source.create({ kind, title: item.title.slice(0, 200), channel: null, url: item.url, publishedAt: item.publishedAt, content: item.content });
+  indexLater(() => indexSource(source));
+  return source;
 }
 
 /** Procesa con la IA las fuentes pendientes, de a una y con pausa para respetar los límites gratuitos. */

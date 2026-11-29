@@ -8,7 +8,13 @@ import sharp from 'sharp';
 const CANDIDATES = path.resolve('data/images/candidates');
 const OUT = path.resolve('data/images/watches');
 const picks = JSON.parse(await fs.readFile('server/data/seed/image-picks.json', 'utf8')) as Record<string, string[]>;
-const list = JSON.parse(await fs.readFile(path.join(CANDIDATES, 'candidates.json'), 'utf8')) as { file: string; title: string; license: string; artist: string; source: string }[];
+// Dos tandas de candidatas: data/images/candidates y data/images/candidates-more (prefijo "more/").
+type Candidate = { file: string; title: string; license: string; artist: string; source: string };
+const MORE = path.resolve('data/images/candidates-more');
+const readList = async (dir: string, prefix: string) =>
+  (JSON.parse(await fs.readFile(path.join(dir, 'candidates.json'), 'utf8').catch(() => '[]')) as Candidate[]).map((c) => ({ ...c, file: prefix + c.file }));
+const list = [...(await readList(CANDIDATES, '')), ...(await readList(MORE, 'more/'))];
+const fileOf = (name: string) => (name.startsWith('more/') ? path.join(MORE, name.slice(5)) : path.join(CANDIDATES, name));
 await fs.mkdir(OUT, { recursive: true });
 
 const credits: Record<string, { file: string; credit: string; license: string; sourceUrl: string }[]> = {};
@@ -18,7 +24,7 @@ for (const [slug, files] of Object.entries(picks)) {
     const c = list.find((x) => x.file === file);
     if (!c) throw new Error(`No está entre las candidatas: ${file}`);
     const name = `${slug}-${i + 1}.jpg`;
-    await sharp(path.join(CANDIDATES, file)).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(path.join(OUT, name));
+    await sharp(fileOf(file)).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(path.join(OUT, name));
     credits[slug].push({ file: name, credit: c.artist, license: c.license, sourceUrl: c.source });
   }
 }

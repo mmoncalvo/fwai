@@ -26,13 +26,13 @@ export interface ConversationDTO {
   id: string;
   visitorToken?: string;
   profile: BuyerProfile;
-  engine: 'gemini' | 'claude' | 'demo';
+  engine: 'gemini' | 'claude' | 'ollama' | 'demo';
   messages: ChatMessageDTO[];
 }
 
 /** Eventos del stream (una línea JSON por evento). */
 export type ChatStreamEvent =
-  | { type: 'conversation'; id: string; visitorToken: string; engine: 'gemini' | 'claude' | 'demo' }
+  | { type: 'conversation'; id: string; visitorToken: string; engine: 'gemini' | 'claude' | 'ollama' | 'demo' }
   | { type: 'status'; text: string }
   | { type: 'text'; text: string }
   | { type: 'watches'; watches: WatchDTO[] }

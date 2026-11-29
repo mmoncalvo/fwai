@@ -9,7 +9,8 @@ import { useApi } from '@/hooks/useApi'
 import { useTitle } from '@/hooks/useTitle'
 
 interface OverviewData {
-  engine: 'gemini' | 'claude' | 'demo'
+  engine: 'gemini' | 'claude' | 'ollama' | 'demo'
+  memory: { enabled: boolean; model: string; chunks: number }
   model: string | null
   syncIntervalHours: number
   channels: number
@@ -20,7 +21,7 @@ interface OverviewData {
   conversations: number
 }
 
-const ENGINE_LABEL = { gemini: 'Gemini (Google AI Studio, capa gratuita)', claude: 'Claude (Anthropic)', demo: 'Modo demostración, sin IA' }
+const ENGINE_LABEL = { gemini: 'Gemini (Google AI Studio, capa gratuita)', claude: 'Claude (Anthropic)', ollama: 'Ollama (local, sin internet)', demo: 'Modo demostración, sin IA' }
 
 export default function Overview() {
   useTitle('Resumen')
@@ -78,6 +79,11 @@ export default function Overview() {
                 {data.syncIntervalHours > 0 ? `Se leen cada ${data.syncIntervalHours} horas.` : 'La lectura automática está apagada (SYNC_INTERVAL_HOURS=0).'}
               </p>
               <p>{data.pendingSources} {data.pendingSources === 1 ? 'fuente pendiente' : 'fuentes pendientes'} de procesar.</p>
+              <p>
+                {data.memory.enabled
+                  ? `Memoria semántica activa: ${data.memory.chunks} fragmentos indexados con ${data.memory.model} (corre en este equipo, gratis).`
+                  : 'Memoria semántica apagada (EMBEDDINGS=off): el experto busca solo por palabras.'}
+              </p>
             </CardContent>
           </Card>
         </>

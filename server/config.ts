@@ -35,12 +35,12 @@ function database(): { dialect: 'postgres'; url: string } | { dialect: 'sqlite';
   return { dialect: 'sqlite', storage: path.resolve(process.env.DATABASE_PATH?.trim() || 'database.sqlite') };
 }
 
-export type LlmProvider = 'gemini' | 'claude' | 'demo';
+export type LlmProvider = 'gemini' | 'claude' | 'ollama' | 'demo';
 
 function llmProvider(): LlmProvider {
   if (isTest) return 'demo';
   const wanted = process.env.LLM_PROVIDER?.trim();
-  if (wanted === 'gemini' || wanted === 'claude' || wanted === 'demo') return wanted;
+  if (wanted === 'gemini' || wanted === 'claude' || wanted === 'ollama' || wanted === 'demo') return wanted;
   if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
   if (process.env.ANTHROPIC_API_KEY?.trim()) return 'claude';
   return 'demo';
@@ -63,6 +63,17 @@ export const config = {
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
   anthropicApiKey: isTest ? '' : (process.env.ANTHROPIC_API_KEY?.trim() ?? ''),
   anthropicModel: process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-5',
+  /**
+   * Memoria semántica: vectores calculados en esta máquina con Transformers.js (gratis, sin API).
+   * EMBEDDINGS=off la apaga y la búsqueda queda solo por palabras (así corren las pruebas).
+   */
+  embeddings: {
+    enabled: !isTest && process.env.EMBEDDINGS?.trim() !== 'off',
+    model: process.env.EMBEDDINGS_MODEL?.trim() || 'Xenova/multilingual-e5-small',
+  },
+  /** Ollama (opcional, 100 % local): servidor y modelo para LLM_PROVIDER=ollama. */
+  ollamaHost: process.env.OLLAMA_HOST?.trim() || 'http://127.0.0.1:11434',
+  ollamaModel: process.env.OLLAMA_MODEL?.trim() || 'qwen3:4b',
   /** Cada cuántas horas se leen los canales cargados (0 apaga la sincronización automática). */
   syncIntervalHours: isTest ? 0 : Number(process.env.SYNC_INTERVAL_HOURS ?? 12),
   /** Fotos del stock: las de ejemplo (versionadas) y las que se suben desde el admin. */

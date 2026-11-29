@@ -11,7 +11,7 @@ export class Conversation extends Model {
   @Column({ type: DataType.JSON, allowNull: false, defaultValue: {} }) profile!: BuyerProfile;
   @Column({ type: DataType.JSON, allowNull: false, defaultValue: [] }) recommendedWatchIds!: string[];
   @Column(DataType.STRING) title!: string | null;
-  @Default('demo') @Column({ type: DataType.STRING, allowNull: false }) engine!: 'gemini' | 'claude' | 'demo';
+  @Default('demo') @Column({ type: DataType.STRING, allowNull: false }) engine!: 'gemini' | 'claude' | 'ollama' | 'demo';
 
   @HasMany(() => ChatMessage, { onDelete: 'CASCADE' }) messages!: ChatMessage[];
 }

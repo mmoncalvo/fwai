@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import { initDb } from '../db.js';
 import { KnowledgeNote, Source, User, Watch } from '../models/index.js';
 import { segmentForPrice, type WatchImage } from '../../shared/watches.js';
+import { reindexAll } from './memory.js';
 import type { NoteTopic, SourceKind } from '../../shared/knowledge.js';
 
 export const DEMO_PASSWORD = 'demo12345';
@@ -43,4 +44,6 @@ export async function seed() {
     const source = await Source.create({ ...data, url: null, status: 'processed', isDemo: true });
     await KnowledgeNote.bulkCreate(notes.map((n) => ({ ...n, sourceId: source.id })));
   }
+  // Memoria semántica de lo cargado (no corre en las pruebas ni con EMBEDDINGS=off)
+  return { chunks: await reindexAll() };
 }

@@ -39,7 +39,8 @@ src/api.ts          → Cliente fetch; desempaqueta { success, data } y lanza Ap
 ```
 
 **Patrones:**
-- IA: Gemini por defecto (`GEMINI_API_KEY`, capa gratuita), Claude opcional (`LLM_PROVIDER=claude`), demo sin claves. Las herramientas se definen una vez en `services/expert/tools.ts` (JSON Schema) y cada motor las adapta; no cambiar su texto u orden sin motivo (caché de prompt).
+- IA: Gemini por defecto (`GEMINI_API_KEY`, capa gratuita, con reintentos ante 429), Claude u Ollama opcionales (`LLM_PROVIDER`), demo sin claves. Las herramientas se definen una vez en `services/expert/tools.ts` (JSON Schema) y cada motor las adapta; no cambiar su texto u orden sin motivo (caché de prompt).
+- Memoria semántica (`server/services/memory.ts`): `knowledge_chunks` guarda notas y fragmentos de fuentes con su vector (Transformers.js local, `@xenova/transformers` v2 por compatibilidad con macOS 13). Toda alta, edición o borrado de notas y fuentes debe llamar a `indexNote`/`indexSource`/`forget*` (o `indexLater`). `recall()` es la búsqueda que usa el experto. En pruebas los vectores están apagados y la búsqueda es solo por palabras.
 - El chat guarda solo texto en `chat_messages`; el historial que viaja al modelo son los últimos 30 mensajes de texto. El perfil deducido vive en `conversations.profile`.
 - Conversaciones públicas: el navegador guarda `fwai.chat` ({ id, visitorToken }) y el servidor exige el token para leer o seguir la conversación.
 - Fotos de ejemplo en `data/images/watches` (en git, con créditos de Wikimedia Commons); las subidas en `data/uploads` (fuera de git).

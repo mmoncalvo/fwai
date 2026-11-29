@@ -7,7 +7,9 @@ import { NOTE_TOPICS } from '../../../shared/knowledge.js';
 import { anthropic } from './claude.js';
 import { currentEngine } from './index.js';
 import { geminiJson } from './gemini.js';
+import { ollamaJson } from './ollama.js';
 import { getExpertSettings } from '../settings.js';
+import { indexNote, indexSource } from '../memory.js';
 
 const Extraction = z.object({
   notes: z
@@ -68,6 +70,7 @@ async function extractNotes(system: string, prompt: string, videoUrl?: string): 
     }
     return Extraction.parse(await geminiJson(system, prompt, NOTES_JSON_SCHEMA)).notes;
   }
+  if (engine === 'ollama') return Extraction.parse(await ollamaJson(system, prompt, NOTES_JSON_SCHEMA)).notes;
   const api = anthropic()!;
   const response = await api.messages.parse({
     model: config.anthropicModel,
@@ -94,8 +97,15 @@ export async function extractSource(source: Source): Promise<number> {
     const videoUrl = source.kind === 'youtube' && source.url && !source.isDemo ? source.url : undefined;
     const notes = (await extractNotes(system, prompt, videoUrl)).filter((n) => n.title.trim() && n.content.trim());
     await KnowledgeNote.destroy({ where: { sourceId: source.id } });
-    await KnowledgeNote.bulkCreate(notes.map((n) => ({ ...n, sourceId: source.id })));
+    const created = await KnowledgeNote.bulkCreate(notes.map((n) => ({ ...n, sourceId: source.id })));
     await source.update({ status: 'processed', error: null });
+    // Lo aprendido entra a la memoria semántica: las notas y el texto completo de la fuente.
+    try {
+      for (const n of created) await indexNote(n);
+      await indexSource(source);
+    } catch (err) {
+      console.warn('[memoria]', (err as Error).message);
+    }
     return notes.length;
   } catch (err) {
     console.error('[extract]', err);

@@ -14,6 +14,7 @@ import { extractSource } from '../services/expert/extract.js';
 import { processPending, sourceFromUrl, syncAll, syncChannel } from '../services/sync.js';
 import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } from '../services/settings.js';
 import { currentEngine } from '../services/expert/index.js';
+import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
 
 export const adminRoutes = Router();
@@ -33,6 +34,7 @@ adminRoutes.get('/overview', async (_req, res) => {
     syncIntervalHours: config.syncIntervalHours,
     channels: await Channel.count({ where: { active: true } }),
     pendingSources: await Source.count({ where: { status: 'pending' } }),
+    memory: await memoryStats(),
     watches: await Watch.count({ where: { status: 'available' } }),
     sources: await Source.count(),
     notes: await KnowledgeNote.count(),
@@ -112,19 +114,23 @@ adminRoutes.get('/sources', async (_req, res) => {
 adminRoutes.post('/sources', async (req, res) => {
   const body = sourceSchema.parse(req.body);
   const s = await Source.create(body);
+  indexLater(() => indexSource(s));
   ok(res, toSourceDTO(s, 0), 201);
 });
 
 adminRoutes.patch('/sources/:id', async (req, res) => {
   const s = await findOr404(Source.findByPk(String(req.params.id)), 'No encontré esa fuente');
   const body = sourceSchema.parse(req.body);
-  await s.update({ ...body, ...(body.content !== s.content ? { status: 'pending' } : {}) });
+  const changed = body.content !== s.content;
+  await s.update({ ...body, ...(changed ? { status: 'pending' } : {}) });
+  if (changed) indexLater(() => indexSource(s));
   ok(res, toSourceDTO(s, await KnowledgeNote.count({ where: { sourceId: s.id } })));
 });
 
 adminRoutes.delete('/sources/:id', async (req, res) => {
   const s = await findOr404(Source.findByPk(String(req.params.id)), 'No encontré esa fuente');
   await KnowledgeNote.destroy({ where: { sourceId: s.id } });
+  await forgetSource(s.id);
   await s.destroy();
   ok(res, { deleted: true });
 });
@@ -217,19 +223,33 @@ adminRoutes.get('/notes', async (req, res) => {
 
 adminRoutes.post('/notes', async (req, res) => {
   const n = await KnowledgeNote.create({ ...noteSchema.parse(req.body), sourceId: null });
+  indexLater(() => indexNote(n));
   ok(res, toNoteDTO(n), 201);
 });
 
 adminRoutes.patch('/notes/:id', async (req, res) => {
   const n = await findOr404(KnowledgeNote.findByPk(String(req.params.id), { include: [Source] }), 'No encontré esa nota');
   await n.update(noteSchema.parse(req.body));
+  indexLater(() => indexNote(n));
   ok(res, toNoteDTO(n));
 });
 
 adminRoutes.delete('/notes/:id', async (req, res) => {
   const n = await findOr404(KnowledgeNote.findByPk(String(req.params.id)), 'No encontré esa nota');
+  await forgetNote(n.id);
   await n.destroy();
   ok(res, { deleted: true });
+});
+
+/** Prueba la memoria tal como la consulta el experto (significado + palabras). */
+adminRoutes.get('/memory/search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q.length < 2) throw new HttpError(400, 'Escribí qué buscar');
+  ok(res, await recall(q, 12));
+});
+
+adminRoutes.post('/memory/reindex', async (_req, res) => {
+  ok(res, { chunks: await reindexAll() });
 });
 
 // --------------------------------------------------------- criterios experto

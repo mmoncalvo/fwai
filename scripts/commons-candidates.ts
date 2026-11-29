@@ -7,14 +7,14 @@ import path from 'node:path';
 
 const UA = 'fwai-seed/0.1 (development script)';
 const API = 'https://commons.wikimedia.org/w/api.php';
-const OUT = path.resolve('data/images/candidates');
+const OUT = path.resolve(process.env.CANDIDATES_DIR ?? 'data/images/candidates');
 const PER_WATCH = Number(process.argv[2] ?? 6);
 const ALLOWED = /^(CC0|CC BY|CC BY-SA|Public domain|PD)/i;
 
 interface Candidate { slug: string; file: string; title: string; url: string; license: string; artist: string; source: string }
 
 async function getJson(url: string) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA } });
       if (res.ok) return res.json();
@@ -35,7 +35,9 @@ async function search(query: string) {
   return Object.values(json.query?.pages ?? {}) as { title: string; index: number; imageinfo: { thumburl: string; descriptionurl: string; width: number; height: number; mime: string; extmetadata: Record<string, { value: string }> }[] }[];
 }
 
-const queries = JSON.parse(await fs.readFile('server/data/seed/image-queries.json', 'utf8')) as { slug: string; queries: string[] }[];
+// Archivos ya elegidos en otra tanda (no se vuelven a bajar).
+const skip = new Set<string>(JSON.parse(await fs.readFile(process.env.SKIP_FILE ?? '/dev/null', 'utf8').catch(() => '[]') || '[]'));
+const queries = JSON.parse(await fs.readFile(process.env.QUERIES_FILE ?? 'server/data/seed/image-queries.json', 'utf8')) as { slug: string; queries: string[] }[];
 await fs.mkdir(OUT, { recursive: true });
 // Reanuda: conserva lo ya bajado y salta los relojes que ya tienen candidatas.
 const listPath = path.join(OUT, 'candidates.json');
@@ -52,11 +54,11 @@ for (const { slug, queries: qs } of queries) {
   const seen = new Set<string>();
   const found: Candidate[] = [];
   for (const q of qs) {
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 4000));
     const pages = (await search(q)).sort((a, b) => a.index - b.index);
     for (const p of pages) {
       const info = p.imageinfo?.[0];
-      if (!info || seen.has(p.title) || !/jpeg|png/.test(info.mime) || info.width < 700) continue;
+      if (!info || seen.has(p.title) || skip.has(p.title) || !/jpeg|png/.test(info.mime) || info.width < 700) continue;
       const license = strip(info.extmetadata.LicenseShortName?.value);
       if (!ALLOWED.test(license)) continue;
       seen.add(p.title);

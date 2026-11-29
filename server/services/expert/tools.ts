@@ -4,7 +4,7 @@ import { Watch } from '../../models/index.js';
 import { SEGMENTS, STYLES, type WatchDTO } from '../../../shared/watches.js';
 import type { BuyerProfile } from '../../../shared/chat.js';
 import { searchStock, toWatchDTO } from '../watches.js';
-import { searchNotes } from '../knowledge.js';
+import { recall } from '../memory.js';
 
 export const searchStockInput = z.object({
   query: z.string().max(200).optional(),
@@ -66,7 +66,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'search_knowledge',
     description:
-      'Busca en la base de conocimiento que aprendiste de videos y redes de canales de relojería: datos de referencias, calibres, precios de mercado, criterios de compra y señales de alerta. Usalo cuando necesites un dato técnico o de mercado.',
+      'Busca en tu memoria lo que aprendiste de videos y redes de canales de relojería: notas (referencias, calibres, precios de mercado, criterios de compra, señales de alerta) y fragmentos del texto original. Busca por significado, así que podés preguntar con tus palabras. Usalo cuando necesites un dato técnico o de mercado.',
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
   },
   {
@@ -147,12 +147,8 @@ export async function runTool(name: string, input: unknown, state: TurnState): P
     case 'search_knowledge': {
       const parsed = searchKnowledgeInput.safeParse(input);
       if (!parsed.success) return fail('INVALID_INPUT');
-      const notes = await searchNotes(parsed.data.query, 6);
-      return {
-        content: JSON.stringify(
-          notes.map((n) => ({ topic: n.topic, title: n.title, content: n.content, brands: n.brands, source: n.source ? `${n.source.channel ?? ''} · ${n.source.title}` : 'carga manual' })),
-        ),
-      };
+      const hits = await recall(parsed.data.query, 8);
+      return { content: JSON.stringify(hits.map(({ score: _score, ...h }) => h)) };
     }
     case 'update_buyer_profile': {
       const parsed = updateProfileInput.safeParse(input);

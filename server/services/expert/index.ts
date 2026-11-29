@@ -5,16 +5,18 @@ import { getExpertSettings } from '../settings.js';
 import { config } from '../../config.js';
 import { anthropic, claudeTurn } from './claude.js';
 import { gemini, geminiTurn } from './gemini.js';
+import { ollamaTurn } from './ollama.js';
 import { demoTurn } from './demo.js';
 import { stockOverview, systemPrompt } from './prompt.js';
 import type { TurnState } from './tools.js';
 
-export type Engine = 'gemini' | 'claude' | 'demo';
+export type Engine = 'gemini' | 'claude' | 'ollama' | 'demo';
 
 /** El proveedor elegido en config, si tiene su clave; si no, el experto de demostración. */
 export function currentEngine(): Engine {
   if (config.llmProvider === 'gemini' && gemini()) return 'gemini';
   if (config.llmProvider === 'claude' && anthropic()) return 'claude';
+  if (config.llmProvider === 'ollama') return 'ollama';
   return 'demo';
 }
 
@@ -37,7 +39,8 @@ export async function runExpertTurn(conversation: Conversation, userText: string
   const engine = currentEngine();
   const { name, criteria } = await getExpertSettings();
   const turn = { system: systemPrompt({ name, criteria, overview: await stockOverview() }), history, userText, emit };
-  const text = engine === 'gemini' ? await geminiTurn(turn, state) : engine === 'claude' ? await claudeTurn(turn, state) : await demoTurn(turn, state);
+  const run = { gemini: geminiTurn, claude: claudeTurn, ollama: ollamaTurn, demo: demoTurn }[engine];
+  const text = await run(turn, state);
 
   const watchIds = state.recommended.map((w) => w.id);
   const message = await ChatMessage.create({ conversationId: conversation.id, role: 'assistant', content: text || '…', watchIds });

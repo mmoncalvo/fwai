@@ -8,7 +8,7 @@ Demo de pruebas, sin fin comercial.
 
 - **Chat público** (`/`): sin cuenta. El experto usa herramientas para buscar en el stock, consultar su conocimiento, anotar el perfil de la persona y mostrar tarjetas de relojes. La respuesta llega en streaming.
 - **Admin** (`/admin`): stock con fotos (subir o importar por URL), fuentes y canales, notas de conocimiento, criterios del experto y conversaciones con el perfil deducido.
-- **Aprendizaje**: cada fuente (video o post) se convierte en notas de conocimiento con la IA. Los videos de YouTube los mira Gemini desde su URL. No hay reentrenamiento del modelo: el experto busca en esas notas mientras charla.
+- **Aprendizaje (RAG)**: cada fuente (video o post) se convierte en notas de conocimiento con la IA; los videos de YouTube los mira Gemini desde su URL. Las notas y el texto completo de cada fuente se indexan en una **memoria semántica**: vectores calculados en este equipo con Transformers.js y el modelo multilingüe `Xenova/multilingual-e5-small` (gratis, sin API, la primera vez se descargan unos 120 MB). El experto busca ahí combinando significado y palabras exactas (Reciprocal Rank Fusion), así "reloj para nadar" encuentra notas de buceo y "16610LV" la referencia exacta. No hay reentrenamiento del modelo: lo aprendido le llega como contexto.
 
 ## IA
 
@@ -16,7 +16,10 @@ Demo de pruebas, sin fin comercial.
 | --- | --- | --- |
 | Gemini (por defecto) | Con `GEMINI_API_KEY` | Capa gratuita de Google AI Studio, modelo `gemini-3.8-flash` (`GEMINI_MODEL`). Clave gratis en https://aistudio.google.com |
 | Claude (opcional) | Con `ANTHROPIC_API_KEY` y `LLM_PROVIDER=claude` | `claude-opus-5-5` |
+| Ollama (opcional) | `LLM_PROVIDER=ollama` | 100 % local y gratis. `ollama pull qwen3:4b` (unos 2,5 GB); en una Mac de 8 GB es más lento y menos preciso que Gemini |
 | Demo | Sin claves | Reglas simples para probar el flujo; no procesa fuentes |
+
+Ante el límite gratuito de Gemini (429) se reintenta con espera creciente, como en agrovialconecta.
 
 En la capa gratuita de Gemini, Google puede usar el contenido para mejorar sus productos: no cargar datos reales de clientes.
 
@@ -34,7 +37,7 @@ La lectura corre sola cada `SYNC_INTERVAL_HOURS` horas (12 por defecto, 0 la apa
 `npm run db:seed` borra la base y carga:
 
 - Admin `admin@demo.uy` / `demo12345` (el registro queda cerrado después de la primera cuenta).
-- 35 relojes (`server/data/seed/watches.json`) con 55 fotos en `data/images/watches/`. Las fotos son de Wikimedia Commons con licencia libre, revisadas una por una; autor y licencia en `server/data/seed/image-credits.json` y en la ficha de cada reloj. Para regenerarlas: `scripts/commons-candidates.ts`, `scripts/contact-sheet.ts` (revisión visual) y `scripts/commons-pick.ts` con `image-picks.json`.
+- 35 relojes (`server/data/seed/watches.json`) con 68 fotos en `data/images/watches/`. Las fotos son de Wikimedia Commons con licencia libre, revisadas una por una; autor y licencia en `server/data/seed/image-credits.json` y en la ficha de cada reloj. Para regenerarlas: `scripts/commons-candidates.ts`, `scripts/contact-sheet.ts` (revisión visual) y `scripts/commons-pick.ts` con `image-picks.json`.
 - 8 fuentes de prueba con 24 notas (`server/data/seed/sources.json`), marcadas como contenido demo: no son transcripciones reales.
 
 ## Estructura
@@ -48,6 +51,7 @@ server/
   services/expert/        prompt, tools (búsqueda de stock, conocimiento, perfil, recomendación), gemini, claude, demo, extract
   services/scrape/        Lectura de vistas públicas (YouTube, Instagram, TikTok)
   services/sync.ts        Canales → fuentes → notas
+  services/memory.ts      Memoria semántica: fragmentos, vectores locales y búsqueda híbrida
 shared/                   watches, knowledge, chat: tipos, etiquetas y validaciones (zod)
 src/
   pages/Chat.tsx          Chat público
@@ -67,7 +71,10 @@ test/                     API y experto demo (vitest + supertest, SQLite tempora
 | `npm test` | Pruebas (sin IA: usan el experto demo) |
 | `npm run db:seed` | **Borra la base** y carga los datos de ejemplo |
 | `npm run sources:sync` | Lee los canales activos y procesa lo nuevo |
+| `npm run knowledge:index` | Recalcula la memoria semántica (por ejemplo al cambiar `EMBEDDINGS_MODEL`) |
 
 ## Base de datos
+
+Transformers.js usa `@xenova/transformers` (v2) porque el runtime ONNX de la v3 no carga en macOS 13; en el servidor Linux no hay diferencia.
 
 SQLite en `./database.sqlite` en desarrollo (se crea sola) y Postgres con `DATABASE_URL` en producción. No hay migraciones: si cambia un modelo, `npm run db:seed`.

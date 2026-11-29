@@ -29,7 +29,7 @@ export default function Chat() {
   const [session, setSession] = useState<ChatSession | null>(loadSession)
   const [messages, setMessages] = useState<UiMessage[]>([])
   const [profile, setProfile] = useState<BuyerProfile>({})
-  const [engine, setEngine] = useState<'gemini' | 'claude' | 'demo' | null>(null)
+  const [engine, setEngine] = useState<'gemini' | 'claude' | 'ollama' | 'demo' | null>(null)
   const [busy, setBusy] = useState(false)
   const [openWatch, setOpenWatch] = useState<WatchDTO | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)

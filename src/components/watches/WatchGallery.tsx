@@ -1,11 +1,29 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Watch as WatchIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Expand, Watch as WatchIcon } from 'lucide-react'
 import type { WatchImage } from '@shared/watches'
 import { cn } from '@/lib/utils'
 
 /** Fotos de un reloj con flechas y puntos. Sin fotos muestra un marcador neutro. */
-export default function WatchGallery({ images, className, rounded = 'rounded-xl' }: { images: WatchImage[]; className?: string; rounded?: string }) {
-  const [index, setIndex] = useState(0)
+export default function WatchGallery({
+  images,
+  className,
+  rounded = 'rounded-xl',
+  index: controlled,
+  onIndexChange,
+  onExpand,
+}: {
+  images: WatchImage[]
+  className?: string
+  rounded?: string
+  /** Índice controlado desde afuera (la ficha lo comparte con la galería ampliada). */
+  index?: number
+  onIndexChange?: (i: number) => void
+  /** Si está, tocar la foto la abre ampliada. */
+  onExpand?: (i: number) => void
+}) {
+  const [own, setOwn] = useState(0)
+  const index = controlled ?? own
+  const setIndex = (fn: (i: number) => number) => (onIndexChange ? onIndexChange(fn(index)) : setOwn(fn))
   if (!images.length) {
     return (
       <div className={cn('grid aspect-square place-items-center bg-muted text-muted-foreground', rounded, className)}>
@@ -17,7 +35,16 @@ export default function WatchGallery({ images, className, rounded = 'rounded-xl'
   const go = (delta: number) => setIndex((i) => (i + delta + images.length) % images.length)
   return (
     <div className={cn('group/gallery relative aspect-square overflow-hidden bg-muted', rounded, className)}>
-      <img src={current.url} alt={current.alt} loading="lazy" className="size-full object-cover transition-opacity duration-300" />
+      {onExpand ? (
+        <button type="button" onClick={() => onExpand(index)} className="block size-full cursor-zoom-in" aria-label="Ampliar foto">
+          <img src={current.url} alt={current.alt} loading="lazy" className="size-full object-cover transition duration-500 group-hover/gallery:scale-[1.03]" />
+          <span className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur transition group-hover/gallery:opacity-100">
+            <Expand className="size-4" />
+          </span>
+        </button>
+      ) : (
+        <img src={current.url} alt={current.alt} loading="lazy" className="size-full object-cover transition-opacity duration-300" />
+      )}
       {images.length > 1 && (
         <>
           <button

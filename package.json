@@ -12,13 +12,15 @@
     "test": "vitest run",
     "test:pg": "TEST_POSTGRES=1 vitest run",
     "db:seed": "tsx scripts/seed.ts",
-    "sources:sync": "tsx scripts/sync-sources.ts"
+    "sources:sync": "tsx scripts/sync-sources.ts",
+    "knowledge:index": "tsx scripts/reindex-memory.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@google/genai": "^3.6.1",
     "@hookform/resolvers": "^7.0.2",
     "@tailwindcss/vite": "^4.3.4",
+    "@xenova/transformers": "^2.17.2",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -28,6 +30,7 @@
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.67.0",
     "multer": "^2.5.0",
+    "ollama": "^0.6.4",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
     "radix-ui": "^1.8.1",
