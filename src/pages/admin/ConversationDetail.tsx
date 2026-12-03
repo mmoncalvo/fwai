@@ -7,7 +7,7 @@ import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
 import { Card, CardContent } from '@/components/ui/card'
 import ProfilePanel from '@/components/chat/ProfilePanel'
-import WatchCard from '@/components/watches/WatchCard'
+import WatchCarousel from '@/components/watches/WatchCarousel'
 import WatchDetailDialog from '@/components/watches/WatchDetailDialog'
 import { useApi } from '@/hooks/useApi'
 import { useTitle } from '@/hooks/useTitle'
@@ -54,9 +54,7 @@ export default function ConversationDetail() {
       {data.recommended.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-display text-2xl">Relojes recomendados</h2>
-          <div className="flex gap-4 overflow-x-auto pb-2">
-            {data.recommended.map((w) => <WatchCard key={w.id} watch={w} onOpen={() => setOpen(w)} />)}
-          </div>
+          <WatchCarousel watches={data.recommended} onOpenWatch={setOpen} />
         </div>
       )}
       <WatchDetailDialog watch={open} open={!!open} onOpenChange={(o) => !o && setOpen(null)} />

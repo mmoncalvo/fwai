@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import Lightbox from './Lightbox'
 import WatchGallery from './WatchGallery'
 
-/** Tarjeta de un reloj recomendado dentro del chat. */
+/** Tarjeta de un reloj recomendado (chat y admin); el ancho lo da el slider que la contiene. */
 export default function WatchCard({ watch, onOpen, className }: { watch: WatchDTO; onOpen: () => void; className?: string }) {
   const [index, setIndex] = useState(0)
   const [zoom, setZoom] = useState(false)
