@@ -28,7 +28,10 @@ export async function runExpertTurn(conversation: Conversation, userText: string
   const previous = await ChatMessage.findAll({ where: { conversationId: conversation.id }, order: [['id', 'DESC']], limit: HISTORY_LIMIT });
   const history = previous.reverse().map((m) => ({ role: m.role, content: m.content }));
   await ChatMessage.create({ conversationId: conversation.id, role: 'user', content: userText });
-  if (!conversation.title) await conversation.update({ title: userText.slice(0, 80) });
+  // Cada mensaje cuenta como actividad: el admin ordena las conversaciones por updatedAt
+  if (!conversation.title) conversation.set('title', userText.slice(0, 80));
+  conversation.changed('updatedAt', true);
+  await conversation.save();
 
   const state: TurnState = {
     profile: { ...(conversation.profile ?? {}) },

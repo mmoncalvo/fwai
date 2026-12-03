@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sequelize } from '../server/db.js';
+import { KnowledgeNote } from '../server/models/index.js';
 import { DEMO_PASSWORD, seed } from '../server/services/seed.js';
 import { parseBudget } from '../server/services/expert/demo.js';
 import { searchNotes } from '../server/services/knowledge.js';
@@ -164,6 +165,37 @@ describe('admin', () => {
     const moreConvs = await request(app).get(`/api/admin/conversations?limit=1&cursor=${convs.body.data.nextCursor}`).set(auth(token));
     expect(moreConvs.body.data.items).toHaveLength(1);
     expect(moreConvs.body.data.items[0].id).not.toBe(convs.body.data.items[0].id);
+  });
+
+  it('muestra lo más nuevo primero y el cursor no se corre si llegan filas nuevas', async () => {
+    const note = (title: string) =>
+      request(app).post('/api/admin/notes').set(auth(token)).send({ topic: 'market', title, content: 'Contenido de prueba para el orden.' });
+    const created = await note('Nota más nueva');
+    const first = await request(app).get('/api/admin/notes?limit=3').set(auth(token));
+    expect(first.body.data.items[0].id).toBe(created.body.data.id);
+    // Una nota nueva entre página y página no hace repetir ni saltear filas
+    await note('Nota que llega en el medio');
+    const seen: { id: string }[] = [...first.body.data.items];
+    let cursor: string | null = first.body.data.nextCursor;
+    while (cursor) {
+      const next = await request(app).get(`/api/admin/notes?limit=3&cursor=${cursor}`).set(auth(token));
+      seen.push(...next.body.data.items);
+      cursor = next.body.data.nextCursor;
+    }
+    expect(new Set(seen.map((n) => n.id)).size).toBe(seen.length);
+    expect(seen.length).toBe(first.body.data.total);
+    // Mismo orden que la base: la que llegó en el medio queda arriba, fuera de lo ya visto
+    const all = await KnowledgeNote.findAll({ order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+    expect(seen.map((n) => n.id)).toEqual(all.slice(1).map((n) => n.id));
+  });
+
+  it('ordena las conversaciones por la última actividad', async () => {
+    const start = (await say('Hola, busco un reloj')).find((e) => e.type === 'conversation');
+    await say('Hola, otra conversación');
+    if (start?.type !== 'conversation') throw new Error('sin conversación');
+    await say('Sigo con la primera', { id: start.id, visitorToken: start.visitorToken });
+    const r = await request(app).get('/api/admin/conversations?limit=1').set(auth(token));
+    expect(r.body.data.items[0].id).toBe(start.id);
   });
 
   it('rechaza cursores y límites inválidos', async () => {
