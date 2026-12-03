@@ -73,7 +73,12 @@ export default function Knowledge() {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Conocimiento"
+        breadcrumbs={
+          sourceId
+            ? [{ label: 'Fuentes y canales', to: '/admin/sources' }, { label: data?.[0]?.sourceTitle ?? 'Fuente' }, { label: 'Notas' }]
+            : undefined
+        }
+        title={sourceId ? 'Notas de la fuente' : 'Conocimiento'}
         description="Lo que el experto aprendió de las fuentes. Lo consulta durante la charla; podés corregir o agregar notas."
         actions={
           <Button

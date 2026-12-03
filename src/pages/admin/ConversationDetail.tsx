@@ -28,11 +28,19 @@ export default function ConversationDetail() {
   const { data, error, loading } = useApi<Detail>(`/admin/conversations/${id}`)
   const [open, setOpen] = useState<WatchDTO | null>(null)
   useTitle(data?.title ?? 'Conversación')
+  const title = data?.title ?? 'Conversación'
+  const breadcrumbs = [{ label: 'Conversaciones', to: '/admin/conversations' }, { label: title }]
   if (loading) return <LoadingRows rows={8} />
-  if (error || !data) return <ErrorAlert message={error ?? 'No encontré la conversación'} />
+  if (error || !data)
+    return (
+      <div className="grid gap-6">
+        <PageHeader breadcrumbs={breadcrumbs} title={title} />
+        <ErrorAlert message={error ?? 'No encontré la conversación'} />
+      </div>
+    )
   return (
     <div className="grid gap-6">
-      <PageHeader title={data.title ?? 'Conversación'} description={`Motor: ${data.engine}`} />
+      <PageHeader breadcrumbs={breadcrumbs} title={title} description={`Motor: ${data.engine}`} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <Card>
           <CardContent className="space-y-4">

@@ -151,11 +151,11 @@ export default function WatchEdit() {
   return (
     <div className="grid gap-6">
       <PageHeader
+        breadcrumbs={[{ label: 'Stock', to: '/admin/stock' }, { label: isNew ? 'Nuevo reloj' : `${watch?.brand ?? ''} ${watch?.model ?? ''}` }]}
         title={isNew ? 'Nuevo reloj' : `${watch?.brand ?? ''} ${watch?.model ?? ''}`}
         description={isNew ? 'Cargá la ficha; las fotos se suman después de guardar.' : `Ref. ${watch?.reference}`}
         actions={
           <>
-            <Button variant="outline" onClick={() => navigate('/admin/stock')}>Volver</Button>
             {!isNew && (
               <Button variant="ghost" className="text-destructive" onClick={() => void remove()}>
                 <Trash2 className="size-4" /> Borrar
