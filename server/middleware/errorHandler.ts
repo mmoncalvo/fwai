@@ -20,6 +20,8 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     const message = err.code === 'LIMIT_FILE_SIZE' ? 'La foto supera los 10 MB' : err.code === 'LIMIT_FILE_COUNT' ? 'Demasiadas fotos en una sola subida' : 'No se pudo recibir el archivo';
     return res.status(400).json({ success: false, error: message });
   }
+  // body-parser: cuerpo más grande que el límite de la ruta (JSON o audio del dictado)
+  if ((err as { type?: string }).type === 'entity.too.large') return res.status(413).json({ success: false, error: 'El envío es demasiado grande' });
   if (err instanceof SyntaxError) return res.status(400).json({ success: false, error: 'JSON inválido' });
   console.error(err);
   res.status(500).json({ success: false, error: 'Error interno' });

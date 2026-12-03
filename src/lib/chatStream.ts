@@ -34,7 +34,21 @@ export async function fetchConversation(session: ChatSession): Promise<Conversat
   return json.data
 }
 
-export const fetchEngine = () => api<{ engine: 'claude' | 'demo' }>('/chat/engine')
+export const fetchEngine = () => api<{ engine: 'gemini' | 'claude' | 'ollama' | 'demo'; voice: boolean }>('/chat/engine')
+
+/** Dictado: manda el audio grabado y devuelve el texto transcrito. */
+export async function transcribeAudio(audio: Blob, signal?: AbortSignal): Promise<string> {
+  let res: Response
+  try {
+    res = await fetch('/api/chat/transcribe', { method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm' }, body: audio, signal })
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ApiError(0, 'Sin conexión con el servidor')
+  }
+  const json = await res.json().catch(() => null)
+  if (!json?.success) throw new ApiError(res.status, json?.error ?? 'No pude transcribir el audio')
+  return json.data.text as string
+}
 
 export async function sendMessage(message: string, session: ChatSession | null, onEvent: (e: ChatStreamEvent) => void, signal?: AbortSignal) {
   const res = await fetch('/api/chat', {

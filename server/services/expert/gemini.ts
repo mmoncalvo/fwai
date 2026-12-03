@@ -197,3 +197,23 @@ export async function geminiText(system: string, prompt: string): Promise<string
   if (!res.text) throw new Error('El modelo no devolvió contenido');
   return res.text;
 }
+
+/**
+ * Transcribe un audio grabado en el navegador (dictado del chat). Gemini recibe el audio inline:
+ * Chrome y Firefox graban webm/opus y Safari mp4/aac; los dos formatos los entiende.
+ */
+export async function geminiTranscribe(audio: Buffer, mimeType: string): Promise<string> {
+  const api = gemini();
+  if (!api) throw new Error('Falta GEMINI_API_KEY');
+  const res = await withRetry((model) => api.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts: [{ inlineData: { data: audio.toString('base64'), mimeType } }, { text: 'Transcribí este audio.' }] }],
+    config: {
+      systemInstruction:
+        'Sos un transcriptor. Devolvé solo el texto que dice la persona, en su idioma y con buena puntuación, sin comillas, ' +
+        'comentarios ni traducciones. Corregí muletillas y repeticiones obvias. Si no se entiende nada o no hay voz, devolvé un texto vacío.',
+      httpOptions: { apiVersion: 'v1beta', timeout: 60_000 },
+    },
+  }));
+  return (res.text ?? '').trim();
+}

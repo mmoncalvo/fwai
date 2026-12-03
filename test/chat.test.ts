@@ -213,3 +213,26 @@ describe('aprendizaje de las fuentes', () => {
     expect(post.body.error).toMatch(/IA/);
   });
 });
+
+describe('dictado por voz', () => {
+  it('avisa si el dictado está disponible', async () => {
+    const r = await request(app).get('/api/chat/engine');
+    expect(r.body.data).toEqual({ engine: 'demo', voice: false });
+  });
+
+  it('pide un audio y sin Gemini responde que no está disponible', async () => {
+    const empty = await request(app).post('/api/chat/transcribe').set('Content-Type', 'audio/webm').send(Buffer.alloc(0));
+    expect(empty.status).toBe(400);
+    const json = await request(app).post('/api/chat/transcribe').send({ text: 'hola' });
+    expect(json.status).toBe(400);
+    expect(json.body.error).toBe('No llegó el audio');
+    const audio = await request(app).post('/api/chat/transcribe').set('Content-Type', 'audio/mp4').send(Buffer.from('audio de prueba'));
+    expect(audio.status).toBe(503);
+    expect(audio.body.error).toContain('dictado');
+  });
+
+  it('rechaza audios demasiado grandes', async () => {
+    const r = await request(app).post('/api/chat/transcribe').set('Content-Type', 'audio/webm;codecs=opus').send(Buffer.alloc(9 * 1024 * 1024));
+    expect(r.status).toBe(413);
+  });
+});

@@ -73,6 +73,7 @@ export default function Chat() {
   const [messages, setMessages] = useState<UiMessage[]>([])
   const [profile, setProfile] = useState<BuyerProfile>({})
   const [engine, setEngine] = useState<'gemini' | 'claude' | 'ollama' | 'demo' | null>(null)
+  const [voice, setVoice] = useState(false)
   const [busy, setBusy] = useState(false)
   const [openWatch, setOpenWatch] = useState<WatchDTO | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -81,7 +82,12 @@ export default function Chat() {
 
   // Retoma la conversación guardada en el navegador
   useEffect(() => {
-    void fetchEngine().then((r) => setEngine(r.engine)).catch(() => setEngine(null))
+    void fetchEngine()
+      .then((r) => {
+        setEngine(r.engine)
+        setVoice(r.voice)
+      })
+      .catch(() => setEngine(null))
     const saved = loadSession()
     if (!saved) return
     fetchConversation(saved)
@@ -209,7 +215,7 @@ export default function Chat() {
           </div>
           <div className="shrink-0 bg-gradient-to-t from-background via-background to-transparent px-4 pt-2 pb-4 sm:px-6">
             <div className="mx-auto max-w-3xl space-y-2">
-              <Composer disabled={busy} onSend={(t) => void send(t)} autoFocus />
+              <Composer disabled={busy} onSend={(t) => void send(t)} voice={voice} autoFocus />
               <p className="text-center text-[11px] text-muted-foreground">
                 {engine === 'demo' ? (
                   <>
