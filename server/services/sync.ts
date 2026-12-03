@@ -7,7 +7,8 @@ import { currentEngine } from './expert/index.js';
 import { sleep } from './scrape/http.js';
 import { indexLater, indexSource } from './memory.js';
 import { instagramPost, socialProfile, tiktokVideo } from './scrape/social.js';
-import { listYoutubeVideos, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, type ScrapedItem } from './scrape/youtube.js';
+import { config } from '../config.js';
+import { listYoutubeFeed, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, youtubeVideoPages, type ChannelVideo, type ScrapedItem } from './scrape/youtube.js';
 
 async function saveItems(kind: SourceKind, channelName: string | null, items: ScrapedItem[]) {
   let created = 0;
@@ -20,6 +21,38 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
   return created;
 }
 
+const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`;
+
+async function unknownVideos(videos: ChannelVideo[]) {
+  const known = new Set((await Source.findAll({ where: { url: { [Op.in]: videos.map((v) => watchUrl(v.videoId)) } }, attributes: ['url'] })).map((s) => s.url));
+  return videos.filter((v) => !known.has(watchUrl(v.videoId)));
+}
+
+/**
+ * Videos del canal que todavía no son fuentes, de los más nuevos a los más viejos y como mucho `max`
+ * por lectura (para no cargarle cientos de videos de golpe a la capa gratuita de Gemini). Recorre la
+ * pestaña Videos completa; si eso falla, usa el feed RSS (solo los últimos 15).
+ */
+export async function newYoutubeVideos(channelId: string, max: number): Promise<{ videos: ChannelVideo[]; note: string | null }> {
+  const picked: ChannelVideo[] = [];
+  try {
+    for await (const page of youtubeVideoPages(channelId)) {
+      picked.push(...(await unknownVideos(page)));
+      if (picked.length >= max) break;
+    }
+  } catch (err) {
+    if (picked.length) return { videos: picked.slice(0, max), note: `La lista de videos se cortó: ${(err as Error).message}` };
+    console.warn(`[sync] lista completa de ${channelId} no disponible, uso el feed RSS:`, (err as Error).message);
+    const fresh = (await unknownVideos(await listYoutubeFeed(channelId))).slice(0, max);
+    return { videos: fresh, note: 'Solo se leyeron los últimos 15 videos (feed RSS)' };
+  }
+  // Del feed RSS se aprovechan fecha y descripción de los videos recientes, sin abrir su página.
+  const feed = await listYoutubeFeed(channelId).catch(() => [] as ChannelVideo[]);
+  const byId = new Map(feed.map((v) => [v.videoId, v]));
+  const videos = picked.slice(0, max).map((v) => byId.get(v.videoId) ?? v);
+  return { videos, note: picked.length > max ? `Quedan más videos anteriores: se traen ${max} por lectura` : null };
+}
+
 export async function syncChannel(channel: Channel) {
   try {
     let created = 0;
@@ -29,11 +62,14 @@ export async function syncChannel(channel: Channel) {
         const resolved = await resolveYoutubeChannel(channel.handle);
         await channel.update({ externalId: resolved.id, name: channel.name ?? resolved.name });
       }
-      const videos = await listYoutubeVideos(channel.externalId!);
-      const known = new Set((await Source.findAll({ where: { url: { [Op.in]: videos.map((v) => `https://www.youtube.com/watch?v=${v.videoId}`) } }, attributes: ['url'] })).map((s) => s.url));
+      const found = await newYoutubeVideos(channel.externalId!, config.youtubeMaxNewPerSync);
+      note = found.note;
       const items: ScrapedItem[] = [];
-      for (const v of videos.filter((v) => !known.has(`https://www.youtube.com/watch?v=${v.videoId}`))) {
-        items.push(await youtubeVideo(v.videoId, v));
+      for (const v of found.videos) {
+        // Del feed RSS ya vienen fecha y descripción; si no, se leen de la página del video.
+        const fromFeed = v.description !== null ? { title: v.title, description: v.description, publishedAt: v.publishedAt } : undefined;
+        // Si la página del video no responde, igual queda la fuente con su título: Gemini mira el video al procesar.
+        items.push(await youtubeVideo(v.videoId, fromFeed).catch(() => youtubeVideo(v.videoId, { title: v.title || v.videoId, description: '', publishedAt: null })));
         await sleep(1000);
       }
       created = await saveItems('youtube', channel.name, items);

@@ -1,5 +1,5 @@
 // Lectura de páginas públicas como lo haría un navegador (sin APIs ni sesión).
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+export const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 export async function fetchPublic(url: string, opts: { accept?: string } = {}): Promise<string> {
   const res = await fetch(url, {
