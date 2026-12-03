@@ -30,7 +30,10 @@ function database(): { dialect: 'postgres'; url: string } | { dialect: 'sqlite';
   }
   const url = process.env.DATABASE_URL?.trim();
   if (url && POSTGRES_URL.test(url)) return { dialect: 'postgres', url };
-  if (isProduction) throw new Error('[config] En producción hace falta DATABASE_URL con la URL de Postgres (postgres://…)');
+  const sqlitePath = process.env.DATABASE_PATH?.trim();
+  // En producción se acepta SQLite solo si se pide a propósito con DATABASE_PATH (por ejemplo, la demo en Render).
+  if (isProduction && sqlitePath) return { dialect: 'sqlite', storage: path.resolve(sqlitePath) };
+  if (isProduction) throw new Error('[config] En producción hace falta DATABASE_URL (Postgres) o DATABASE_PATH (SQLite)');
   if (url) console.warn('[config] DATABASE_URL no es una URL de Postgres: uso SQLite local');
   return { dialect: 'sqlite', storage: path.resolve(process.env.DATABASE_PATH?.trim() || 'database.sqlite') };
 }
