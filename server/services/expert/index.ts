@@ -7,6 +7,7 @@ import { anthropic, claudeTurn } from './claude.js';
 import { gemini, geminiTurn } from './gemini.js';
 import { ollamaTurn } from './ollama.js';
 import { demoTurn } from './demo.js';
+import { knowledgeForTurn, getDigest } from './learning.js';
 import { stockOverview, systemPrompt } from './prompt.js';
 import type { TurnState } from './tools.js';
 
@@ -38,7 +39,15 @@ export async function runExpertTurn(conversation: Conversation, userText: string
 
   const engine = currentEngine();
   const { name, criteria } = await getExpertSettings();
-  const turn = { system: systemPrompt({ name, criteria, overview: await stockOverview() }), history, userText, emit };
+  // Lo aprendido de las fuentes: el criterio resumido va en las instrucciones y lo puntual de la memoria, con el mensaje.
+  const learned = engine === 'demo' ? null : await Promise.all([getDigest(), knowledgeForTurn(userText, history)]);
+  const turn = {
+    system: systemPrompt({ name, criteria, overview: await stockOverview(), digest: learned?.[0].text }),
+    history,
+    userText,
+    knowledge: learned?.[1],
+    emit,
+  };
   const run = { gemini: geminiTurn, claude: claudeTurn, ollama: ollamaTurn, demo: demoTurn }[engine];
   const text = await run(turn, state);
 

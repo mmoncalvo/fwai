@@ -169,3 +169,33 @@ describe('admin', () => {
     expect(list.body.data).toHaveLength(3);
   });
 });
+
+describe('aprendizaje de las fuentes', () => {
+  it('trae de la memoria lo relevante para cada mensaje', async () => {
+    const { knowledgeForTurn } = await import('../server/services/expert/learning.js');
+    const text = await knowledgeForTurn('¿Qué precio tiene hoy un GMT Master?', []);
+    expect(text).toMatch(/GMT/);
+    expect(text).toMatch(/fuente:/);
+    // Un mensaje corto usa el tema del mensaje anterior de la persona.
+    const followUp = await knowledgeForTurn('¿y usado?', [{ role: 'user', content: 'Me interesa el GMT Master Pepsi' }]);
+    expect(followUp).toMatch(/GMT/);
+    expect(await knowledgeForTurn('hola', [])).toBe('');
+  });
+
+  it('manda la memoria junto al mensaje sin cambiar el texto guardado', async () => {
+    const { userMessageForModel } = await import('../server/services/expert/types.js');
+    const turn = { system: '', history: [], userText: 'Hola', emit: () => {} };
+    expect(userMessageForModel(turn)).toBe('Hola');
+    expect(userMessageForModel({ ...turn, knowledge: '- dato' })).toMatch(/<memoria>[\s\S]*- dato[\s\S]*<\/memoria>\n\nHola$/);
+  });
+
+  it('muestra el criterio aprendido en el admin y pide una IA para generarlo', async () => {
+    const token = (await request(app).post('/api/auth/login').send({ email: 'admin@demo.uy', password: DEMO_PASSWORD })).body.data.token;
+    const r = await request(app).get('/api/admin/settings/expert/digest').set(auth(token));
+    expect(r.status).toBe(200);
+    expect(r.body.data).toMatchObject({ text: '', meta: null, noteCount: expect.any(Number) });
+    const post = await request(app).post('/api/admin/settings/expert/digest').set(auth(token));
+    expect(post.status).toBe(400);
+    expect(post.body.error).toMatch(/IA/);
+  });
+});

@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import { Channel, Source } from '../models/index.js';
 import type { SourceKind } from '../../shared/knowledge.js';
 import { extractSource } from './expert/extract.js';
+import { refreshDigestIfStale } from './expert/learning.js';
 import { currentEngine } from './expert/index.js';
 import { sleep } from './scrape/http.js';
 import { indexLater, indexSource } from './memory.js';
@@ -148,6 +149,8 @@ export async function syncAll() {
     let created = 0;
     for (const c of channels) created += (await syncChannel(c)).created;
     const notes = await processPending();
+    // Con notas nuevas se actualiza el criterio experto (como mucho cada 6 h).
+    await refreshDigestIfStale();
     console.log(`[sync] ${channels.length} canales, ${created} fuentes nuevas, ${notes} notas`);
     return { channels: channels.length, created, notes };
   } finally {
