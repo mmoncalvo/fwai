@@ -14,12 +14,55 @@ import WatchDetailDialog from '@/components/watches/WatchDetailDialog'
 import { fetchConversation, fetchEngine, loadSession, saveSession, sendMessage, type ChatSession } from '@/lib/chatStream'
 import { useTitle } from '@/hooks/useTitle'
 
+// Preguntas de inicio: sentido común de quien compra un reloj de alta gama más los temas
+// frecuentes de las fuentes y notas del experto. Se muestran 4 al azar en cada carga.
 const SUGGESTIONS = [
-  'Busco mi primer reloj de lujo',
-  'Un regalo de aniversario de hasta USD 10.000',
+  // Necesidad y presupuesto
+  'Busco mi primer reloj de lujo, ¿por dónde empiezo?',
+  '¿Qué me recomendás con un presupuesto de USD 5.000?',
+  'Tengo hasta USD 15.000 para un reloj que dure toda la vida',
+  'Quiero un solo reloj que sirva para todo',
+  // Uso
   'Quiero un reloj de buceo para usar todos los días',
+  'Viajo mucho, ¿qué reloj GMT me conviene?',
+  'Busco un reloj de vestir para usar con traje',
+  'Un reloj deportivo y resistente para el fin de semana',
+  'Tengo la muñeca fina, ¿qué tamaño de caja me queda bien?',
+  'Me gustan los relojes de aviador, ¿qué opciones hay?',
+  // Regalo
+  'Un regalo de aniversario de hasta USD 10.000',
+  'Quiero regalarle un reloj a mi pareja y no sé su medida de muñeca',
+  'Un reloj para regalar en una graduación',
+  '¿Qué reloj puedo grabar con una fecha especial?',
+  // Valor e inversión
   '¿Qué reloj sostiene mejor su valor?',
+  '¿Conviene comprar un reloj como inversión?',
+  '¿Cuánto suma tener la caja y los papeles originales?',
+  // Técnica
+  '¿Qué diferencia hay entre un reloj automático y uno de cuarzo?',
+  '¿Cada cuánto hay que hacerle service a un reloj y cuánto cuesta?',
+  '¿Qué es un cronógrafo y para qué sirve?',
+  // Autenticidad y usados
+  '¿Qué tengo que revisar antes de comprar un reloj usado?',
+  '¿Cómo me doy cuenta si un reloj vintage tiene la esfera repintada?',
+  '¿Vale la pena un Rolex vintage o es mejor uno actual?',
+  // Comparaciones
+  '¿Rolex Submariner u Omega Seamaster?',
+  '¿Tudor o Rolex: cuál me conviene?',
+  'Nautilus, Royal Oak u Overseas: ¿en qué se diferencian?',
+  '¿Cartier Santos o Cartier Tank?',
+  'Omega Speedmaster o Rolex Daytona: ¿qué cronógrafo elijo?',
 ]
+
+/** Devuelve n elementos al azar sin repetir (Fisher-Yates parcial). */
+function pickRandom<T>(items: readonly T[], n: number): T[] {
+  const copy = [...items]
+  for (let i = 0; i < Math.min(n, copy.length); i++) {
+    const j = i + Math.floor(Math.random() * (copy.length - i))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy.slice(0, n)
+}
 
 let keySeq = 0
 const nextKey = () => `m${++keySeq}`
@@ -33,6 +76,7 @@ export default function Chat() {
   const [busy, setBusy] = useState(false)
   const [openWatch, setOpenWatch] = useState<WatchDTO | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [suggestions] = useState(() => pickRandom(SUGGESTIONS, 4))
   const bottomRef = useRef<HTMLDivElement>(null)
 
   // Retoma la conversación guardada en el navegador
@@ -144,7 +188,7 @@ export default function Chat() {
                     Contame para qué lo querés y qué te gusta. Te hago un par de preguntas y te muestro las piezas de nuestro stock que mejor te quedan.
                   </p>
                   <div className="mt-8 grid w-full max-w-xl gap-2 sm:grid-cols-2">
-                    {SUGGESTIONS.map((s) => (
+                    {suggestions.map((s) => (
                       <button
                         key={s}
                         type="button"
