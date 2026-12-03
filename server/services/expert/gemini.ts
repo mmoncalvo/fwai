@@ -2,7 +2,7 @@
 import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import { config } from '../../config.js';
 import { runTool, TOOL_STATUS, TOOLS, type TurnState } from './tools.js';
-import type { ExpertTurn } from './types.js';
+import { userMessageForModel, type ExpertTurn } from './types.js';
 
 let client: GoogleGenAI | null = null;
 export function gemini() {
@@ -75,7 +75,7 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
 
   const contents: Content[] = [
     ...turn.history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-    { role: 'user', parts: [{ text: turn.userText }] },
+    { role: 'user', parts: [{ text: userMessageForModel(turn) }] },
   ];
   let finalText = '';
   let turnModel: string | undefined;
@@ -183,4 +183,17 @@ export async function geminiJson<T>(system: string, prompt: string, schema: Reco
   }));
   if (!res.text) throw new Error('El modelo no devolvió contenido');
   return JSON.parse(res.text) as T;
+}
+
+/** Respuesta de texto simple, sin herramientas (para el criterio experto). */
+export async function geminiText(system: string, prompt: string): Promise<string> {
+  const api = gemini();
+  if (!api) throw new Error('Falta GEMINI_API_KEY');
+  const res = await withRetry((model) => api.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    config: { systemInstruction: system, httpOptions: { apiVersion: 'v1beta', timeout: 180_000 } },
+  }));
+  if (!res.text) throw new Error('El modelo no devolvió contenido');
+  return res.text;
 }

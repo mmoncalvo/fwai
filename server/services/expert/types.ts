@@ -5,5 +5,21 @@ export interface ExpertTurn {
   /** Historial de texto de la conversación (sin la pregunta nueva). */
   history: { role: 'user' | 'assistant'; content: string }[];
   userText: string;
+  /** Lo que la memoria encontró para este mensaje (notas y fragmentos de fuentes), ya formateado. */
+  knowledge?: string;
   emit: (event: ChatStreamEvent) => void;
+}
+
+/**
+ * El mensaje que ve el modelo: el de la persona más lo que la memoria encontró para él.
+ * Va solo en este turno (no se guarda en el historial), así no se acumula ni ensucia la caché.
+ */
+export function userMessageForModel(turn: ExpertTurn) {
+  if (!turn.knowledge) return turn.userText;
+  return `<memoria>
+Lo que aprendiste de las fuentes y puede servir para este mensaje (la persona no lo ve; usalo solo si aplica):
+${turn.knowledge}
+</memoria>
+
+${turn.userText}`;
 }

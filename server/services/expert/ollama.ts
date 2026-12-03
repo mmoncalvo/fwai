@@ -3,7 +3,7 @@
 import { Ollama, type Message, type Tool } from 'ollama';
 import { config } from '../../config.js';
 import { runTool, TOOL_STATUS, TOOLS, type TurnState } from './tools.js';
-import type { ExpertTurn } from './types.js';
+import { userMessageForModel, type ExpertTurn } from './types.js';
 
 let client: Ollama | null = null;
 export const ollama = () => (client ??= new Ollama({ host: config.ollamaHost }));
@@ -15,7 +15,7 @@ export async function ollamaTurn(turn: ExpertTurn, state: TurnState): Promise<st
   const messages: Message[] = [
     { role: 'system', content: turn.system },
     ...turn.history.map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: turn.userText },
+    { role: 'user', content: userMessageForModel(turn) },
   ];
   let finalText = '';
   for (let step = 0; step < MAX_STEPS; step++) {

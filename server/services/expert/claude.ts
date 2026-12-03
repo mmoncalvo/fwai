@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../../config.js';
 import { runTool, TOOL_STATUS, TOOLS, type TurnState } from './tools.js';
-import type { ExpertTurn } from './types.js';
+import { userMessageForModel, type ExpertTurn } from './types.js';
 
 let client: Anthropic | null = null;
 export function anthropic() {
@@ -26,7 +26,7 @@ export async function claudeTurn(turn: ExpertTurn, state: TurnState): Promise<st
 
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     ...turn.history.map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: turn.userText },
+    { role: 'user', content: userMessageForModel(turn) },
   ];
   let finalText = '';
   let jsonRetries = 0;

@@ -12,6 +12,7 @@ import { imageUpload, removeUploadedImage, saveWatchImage, saveWatchImageFromUrl
 import { noteCounts, searchNotes, toNoteDTO, toSourceDTO } from '../services/knowledge.js';
 import { extractSource } from '../services/expert/extract.js';
 import { processPending, sourceFromUrl, syncAll, syncChannel } from '../services/sync.js';
+import { buildDigest, getDigest } from '../services/expert/learning.js';
 import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } from '../services/settings.js';
 import { currentEngine } from '../services/expert/index.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
@@ -260,6 +261,17 @@ adminRoutes.put('/settings/expert', async (req, res) => {
   await setSetting(EXPERT_NAME_KEY, body.name);
   await setSetting(EXPERT_CRITERIA_KEY, body.criteria);
   ok(res, body);
+});
+
+/** Criterio aprendido: resumen de todas las notas que va fijo en las instrucciones del experto. */
+adminRoutes.get('/settings/expert/digest', async (_req, res) => ok(res, await getDigest()));
+
+adminRoutes.post('/settings/expert/digest', async (_req, res) => {
+  try {
+    ok(res, await buildDigest());
+  } catch (err) {
+    throw new HttpError(400, (err as Error).message);
+  }
 });
 
 // ------------------------------------------------------------ conversaciones
