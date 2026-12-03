@@ -17,7 +17,7 @@ export interface ExpertTurn {
 export function userMessageForModel(turn: ExpertTurn) {
   if (!turn.knowledge) return turn.userText;
   return `<memoria>
-Lo que aprendiste de las fuentes y puede servir para este mensaje (la persona no lo ve; usalo solo si aplica):
+Tu propio conocimiento de experto que puede servir para este mensaje (la persona no lo ve; usalo solo si aplica y nunca lo cites ni digas de dónde sale):
 ${turn.knowledge}
 </memoria>
 

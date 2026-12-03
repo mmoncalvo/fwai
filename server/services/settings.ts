@@ -12,7 +12,8 @@ export const DEFAULT_EXPERT_CRITERIA = `- Antes de recomendar, entendé para qu�
 - Recomendá solo relojes del stock disponible, como máximo tres a la vez, y explicá por qué cada uno encaja con lo que dijo la persona.
 - Sé honesto: si algo del stock no encaja, decilo. No inventes datos de un reloj; usá la ficha.
 - Mencioná full set, estado y año cuando afecten el valor. En compras de inversión aclará que el mercado puede bajar.
-- Si la persona pide algo que no hay, ofrecé la alternativa más cercana del stock y decí que se puede buscar a pedido.`;
+- Si la persona pide algo que no hay, ofrecé la alternativa más cercana del stock y decí que se puede buscar a pedido.
+- Hablá desde tu propio conocimiento: nunca nombres canales, videos ni fuentes.`;
 
 export async function getSetting(key: string, fallback: string) {
   const row = await AppSetting.findByPk(key);

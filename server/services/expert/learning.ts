@@ -3,7 +3,7 @@
 //    de que el modelo se acuerde de llamar a search_knowledge).
 // 2. Cada tanto la IA resume todas las notas en un "criterio experto" que va fijo en sus instrucciones.
 import { config } from '../../config.js';
-import { KnowledgeNote, Source } from '../../models/index.js';
+import { KnowledgeNote } from '../../models/index.js';
 import { NOTE_TOPIC_LABELS } from '../../../shared/knowledge.js';
 import { recall } from '../memory.js';
 import { getSetting, setSetting } from '../settings.js';
@@ -36,7 +36,7 @@ export async function knowledgeForTurn(userText: string, history: { role: string
     .map((h) => {
       const content = h.kind === 'passage' && h.content.length > PASSAGE_CHARS ? `${h.content.slice(0, PASSAGE_CHARS)}…` : h.content;
       const label = h.kind === 'note' ? `nota${h.topic ? ` · ${NOTE_TOPIC_LABELS[h.topic as keyof typeof NOTE_TOPIC_LABELS] ?? h.topic}` : ''}` : 'fragmento';
-      return `- [${label}] ${h.title}: ${content} (fuente: ${h.source})`;
+      return `- [${label}] ${h.title}: ${content}`;
     })
     .join('\n');
 }
@@ -58,13 +58,14 @@ const REFRESH_EVERY_HOURS = 6;
 const MAX_INPUT_CHARS = 300_000;
 const MAX_DIGEST_CHARS = 6000;
 
-const DIGEST_SYSTEM = `Sos el jefe de asesores de una tienda de relojes de alta gama. Te paso todas las notas que el equipo sacó de videos y posts de canales de relojería.
+const DIGEST_SYSTEM = `Sos el jefe de asesores de una tienda de relojes de alta gama. Te paso todas las notas de relojería que juntó el equipo.
 Escribí el "criterio experto" de la tienda: lo que un asesor tiene que tener presente siempre al opinar y recomendar, destilado de esas notas.
 Reglas:
-- En español rioplatense, en viñetas cortas (una idea por viñeta), agrupadas bajo estos subtítulos en una línea propia y sin markdown de títulos: "Qué valoran los expertos", "Mercado y precios", "Señales de alerta al comprar", "Qué conviene según uso y presupuesto", "Opiniones de los canales".
-- Priorizá lo que se repite en varias notas o canales y lo que sirve para decidir una compra. Dejá afuera detalles sueltos (eso se busca aparte).
-- Copiá cifras, referencias y precios tal como aparecen, con el año o la fuente si la nota lo dice. No agregues nada que las notas no digan.
-- Si los canales opinan distinto, decilo. Atribuí las opiniones ("según Ferlazzo Watches…").
+- En español rioplatense, en viñetas cortas (una idea por viñeta), agrupadas bajo estos subtítulos en una línea propia y sin markdown de títulos: "Qué valoran los expertos", "Mercado y precios", "Señales de alerta al comprar", "Qué conviene según uso y presupuesto", "Datos técnicos y cuidado".
+- Priorizá lo que se repite en varias notas y lo que sirve para decidir una compra. Dejá afuera detalles sueltos (eso se busca aparte).
+- Copiá cifras, referencias y precios tal como aparecen, con el año si la nota lo dice. No agregues nada que las notas no digan.
+- Si hay opiniones distintas, decilo como matices del criterio.
+- No nombres canales, cuentas, videos ni personas: escribí cada principio como criterio propio de la tienda.
 - Entre 20 y 40 viñetas en total, menos de ${MAX_DIGEST_CHARS} caracteres. Si un subtítulo no tiene nada, omitilo.`;
 
 async function generateText(system: string, prompt: string): Promise<string> {
@@ -90,13 +91,13 @@ export async function getDigest() {
 
 /** Resume todas las notas en el criterio experto y lo guarda. Una sola llamada a la IA. */
 export async function buildDigest() {
-  const notes = await KnowledgeNote.findAll({ include: [{ model: Source, attributes: ['channel', 'title'] }], order: [['createdAt', 'DESC']] });
+  const notes = await KnowledgeNote.findAll({ order: [['createdAt', 'DESC']] });
   if (!notes.length) throw new Error('Todavía no hay notas de conocimiento para resumir');
   const lines: string[] = [];
   let size = 0;
   for (const n of notes) {
-    const origin = n.source?.channel ?? (n.source ? n.source.title : 'carga manual');
-    const line = `- (${NOTE_TOPIC_LABELS[n.topic] ?? n.topic}; ${origin}) ${n.title}: ${n.content}`;
+    // Sin el canal de origen: el criterio se escribe como propio de la tienda.
+    const line = `- (${NOTE_TOPIC_LABELS[n.topic] ?? n.topic}) ${n.title}: ${n.content}`;
     if (size + line.length > MAX_INPUT_CHARS) break;
     lines.push(line);
     size += line.length;

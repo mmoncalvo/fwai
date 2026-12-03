@@ -188,7 +188,8 @@ describe('aprendizaje de las fuentes', () => {
     const { knowledgeForTurn } = await import('../server/services/expert/learning.js');
     const text = await knowledgeForTurn('¿Qué precio tiene hoy un GMT Master?', []);
     expect(text).toMatch(/GMT/);
-    expect(text).toMatch(/fuente:/);
+    // El experto no cita fuentes: el origen no viaja con la memoria.
+    expect(text).not.toMatch(/fuente:/);
     // Un mensaje corto usa el tema del mensaje anterior de la persona.
     const followUp = await knowledgeForTurn('¿y usado?', [{ role: 'user', content: 'Me interesa el GMT Master Pepsi' }]);
     expect(followUp).toMatch(/GMT/);

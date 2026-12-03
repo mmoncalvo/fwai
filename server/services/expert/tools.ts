@@ -148,7 +148,7 @@ export async function runTool(name: string, input: unknown, state: TurnState): P
       const parsed = searchKnowledgeInput.safeParse(input);
       if (!parsed.success) return fail('INVALID_INPUT');
       const hits = await recall(parsed.data.query, 8);
-      return { content: JSON.stringify(hits.map(({ score: _score, ...h }) => h)) };
+      return { content: JSON.stringify(hits.map(({ score: _score, source: _source, ...h }) => h)) };
     }
     case 'update_buyer_profile': {
       const parsed = updateProfileInput.safeParse(input);
