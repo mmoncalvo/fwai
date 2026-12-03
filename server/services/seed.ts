@@ -49,6 +49,7 @@ export async function seed() {
   await Channel.bulkCreate([
     { platform: 'youtube', handle: '@ferlazzowatches', name: 'Ferlazzo Watches', externalId: 'UC_uGAseuZ1gEcT_ZGrADP6A' },
     { platform: 'youtube', handle: 'https://www.youtube.com/channel/UCK7gbvgCcHdX43V1LTCdjFg', name: 'CRM Jewelers en Español', externalId: 'UCK7gbvgCcHdX43V1LTCdjFg' },
+    { platform: 'youtube', handle: '@arielsjoyeria', name: 'Ariel Joyería', externalId: 'UCBHYNy0v7Gr6GBOjhbrJ4mg' },
   ]);
   // Memoria semántica de lo cargado (no corre en las pruebas ni con EMBEDDINGS=off)
   return { chunks: await reindexAll() };
