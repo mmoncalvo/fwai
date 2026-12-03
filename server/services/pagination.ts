@@ -19,7 +19,9 @@ const encodeCursor = (offset: number) => Buffer.from(`o:${offset}`).toString('ba
 function decodeCursor(cursor: string): number {
   const m = /^o:(\d+)$/.exec(Buffer.from(cursor, 'base64url').toString());
   if (!m) throw new HttpError(400, 'El cursor de la página no es válido');
-  return Number(m[1]);
+  const offset = Number(m[1]);
+  if (!Number.isSafeInteger(offset)) throw new HttpError(400, 'El cursor de la página no es válido');
+  return offset;
 }
 
 export function pageParams(query: unknown): PageParams {

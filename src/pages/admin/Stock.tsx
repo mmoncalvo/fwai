@@ -48,6 +48,8 @@ export default function Stock() {
       {error && <ErrorAlert message={error} />}
       {loading ? (
         <LoadingRows rows={8} />
+      ) : !rows.length ? (
+        !error && <p className="text-sm text-muted-foreground">{query ? 'No hay relojes que coincidan.' : 'Todavía no hay relojes cargados.'}</p>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
@@ -86,7 +88,6 @@ export default function Stock() {
           </Table>
         </div>
       )}
-      {!loading && !rows.length && !error && <p className="text-sm text-muted-foreground">{query ? 'No hay relojes que coincidan.' : 'Todavía no hay relojes cargados.'}</p>}
       {!loading && <LoadMore shown={rows.length} total={list.total} hasMore={list.hasMore} loading={list.loadingMore} onClick={() => void list.loadMore()} noun="relojes" />}
     </div>
   )

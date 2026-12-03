@@ -1,6 +1,6 @@
 // Admin: stock, fuentes, conocimiento, criterios del experto y conversaciones. Todo pide sesión.
 import { Router } from 'express';
-import { Op, type WhereOptions } from 'sequelize';
+import type { Order } from 'sequelize';
 import { z } from 'zod';
 import { Channel, ChatMessage, Conversation, KnowledgeNote, Source, Watch } from '../models/index.js';
 import { HttpError } from '../middleware/errorHandler.js';
@@ -18,7 +18,7 @@ import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } f
 import { currentEngine } from '../services/expert/index.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
-import { isPostgres } from '../db.js';
+import { fold } from '../services/text.js';
 import { pageOf, pageParams, toPage } from '../services/pagination.js';
 
 export const adminRoutes = Router();
@@ -47,15 +47,19 @@ adminRoutes.get('/overview', async (_req, res) => {
 });
 
 // -------------------------------------------------------------------- stock
-/** Stock paginado; ?q= busca en marca, modelo, referencia y apodo. */
+const WATCH_ORDER: Order = [['brand', 'ASC'], ['priceUsd', 'ASC'], ['id', 'ASC']];
+
+/** Stock paginado; ?q= busca sin tildes en marca, modelo, referencia y apodo. */
 adminRoutes.get('/watches', async (req, res) => {
   const page = pageParams(req.query);
-  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const like = isPostgres ? Op.iLike : Op.like;
-  const where: WhereOptions = q
-    ? { [Op.or]: ['brand', 'model', 'reference', 'nickname'].map((f) => ({ [f]: { [like]: `%${q.replace(/[%_\\]/g, '')}%` } })) }
-    : {};
-  const { rows, count } = await Watch.findAndCountAll({ where, order: [['brand', 'ASC'], ['priceUsd', 'ASC'], ['id', 'ASC']], limit: page.limit, offset: page.offset });
+  const q = typeof req.query.q === 'string' ? fold(req.query.q.trim()) : '';
+  if (q) {
+    // El stock es chico: se filtra en memoria para ignorar tildes igual en SQLite y Postgres
+    const all = await Watch.findAll({ order: WATCH_ORDER });
+    const hits = all.filter((w) => fold(`${w.brand} ${w.model} ${w.reference} ${w.nickname ?? ''}`).includes(q));
+    return ok(res, pageOf(hits.map(toWatchDTO), page));
+  }
+  const { rows, count } = await Watch.findAndCountAll({ order: WATCH_ORDER, limit: page.limit, offset: page.offset });
   ok(res, toPage(rows.map(toWatchDTO), page, count));
 });
 
@@ -230,7 +234,7 @@ adminRoutes.get('/notes', async (req, res) => {
   const page = pageParams(req.query);
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const sourceId = typeof req.query.sourceId === 'string' ? req.query.sourceId : null;
-  if (q) return ok(res, pageOf((await searchNotes(q, 500)).map(toNoteDTO), page));
+  if (q) return ok(res, pageOf((await searchNotes(q, Infinity)).map(toNoteDTO), page));
   const { rows, count } = await KnowledgeNote.findAndCountAll({
     where: sourceId ? { sourceId } : {},
     include: [{ model: Source, attributes: ['title'] }],

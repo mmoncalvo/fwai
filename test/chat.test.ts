@@ -136,10 +136,13 @@ describe('admin', () => {
     expect(ids.size).toBe(44);
   });
 
-  it('busca en el stock desde el servidor', async () => {
+  it('busca en el stock desde el servidor, sin tildes', async () => {
     const r = await request(app).get('/api/admin/watches?q=nautilus').set(auth(token));
     expect(r.body.data.total).toBeGreaterThan(0);
     for (const w of r.body.data.items) expect(`${w.model} ${w.nickname ?? ''}`.toLowerCase()).toContain('nautilus');
+    const accent = await request(app).get('/api/admin/watches?q=americaine').set(auth(token));
+    expect(accent.body.data.items.map((w: { model: string }) => w.model)).toContain('Tank Américaine');
+    expect((await request(app).get('/api/admin/watches?q=%25').set(auth(token))).body.data.total).toBe(0);
   });
 
   it('pagina notas, fuentes y conversaciones', async () => {
@@ -151,13 +154,23 @@ describe('admin', () => {
     const sources = await request(app).get('/api/admin/sources?limit=3').set(auth(token));
     expect(sources.body.data.items).toHaveLength(3);
     expect(sources.body.data).toHaveProperty('pending');
-    const convs = await request(app).get('/api/admin/conversations?limit=2').set(auth(token));
-    expect(convs.body.data.items.length).toBeLessThanOrEqual(2);
+    const moreSources = await request(app).get(`/api/admin/sources?limit=3&cursor=${sources.body.data.nextCursor}`).set(auth(token));
+    expect(moreSources.body.data.items).toHaveLength(3);
+    expect(moreSources.body.data.items[0].id).not.toBe(sources.body.data.items[0].id);
+    await say('Hola');
+    await say('Hola');
+    const convs = await request(app).get('/api/admin/conversations?limit=1').set(auth(token));
+    expect(convs.body.data.items).toHaveLength(1);
+    const moreConvs = await request(app).get(`/api/admin/conversations?limit=1&cursor=${convs.body.data.nextCursor}`).set(auth(token));
+    expect(moreConvs.body.data.items).toHaveLength(1);
+    expect(moreConvs.body.data.items[0].id).not.toBe(convs.body.data.items[0].id);
   });
 
   it('rechaza cursores y límites inválidos', async () => {
     expect((await request(app).get('/api/admin/notes?cursor=basura').set(auth(token))).status).toBe(400);
     expect((await request(app).get('/api/admin/notes?limit=1000').set(auth(token))).status).toBe(400);
+    const huge = Buffer.from(`o:${'9'.repeat(25)}`).toString('base64url');
+    expect((await request(app).get(`/api/admin/notes?cursor=${huge}`).set(auth(token))).status).toBe(400);
   });
 
   it('registra canales y no duplica', async () => {
