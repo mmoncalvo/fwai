@@ -102,6 +102,20 @@ function Carousel({
     }
   }, [api, onReInit, onSelect])
 
+  // Un gesto lateral del trackpad sobre el slider es para el slider: se cancela el comportamiento
+  // del navegador para que Chrome o Safari en Mac no vayan a la página anterior o siguiente, también
+  // cuando ya se está en la primera o la última tarjeta y sobre la barra de flechas y puntos.
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const el = rootRef.current
+    if (!el || orientation !== 'horizontal') return
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) e.preventDefault()
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [orientation])
+
   return (
     <CarouselContext.Provider
       value={{
@@ -118,7 +132,14 @@ function Carousel({
         selected,
       }}
     >
-      <div onKeyDownCapture={handleKeyDown} className={cn('relative', className)} role="region" aria-roledescription="carousel" data-slot="carousel" {...props}>
+      <div
+        ref={rootRef}
+        onKeyDownCapture={handleKeyDown}
+        className={cn('relative', orientation === 'horizontal' && 'overscroll-x-contain', className)} role="region"
+        aria-roledescription="carousel"
+        data-slot="carousel"
+        {...props}
+      >
         {children}
       </div>
     </CarouselContext.Provider>
@@ -128,7 +149,7 @@ function Carousel({
 function CarouselContent({ className, ...props }: React.ComponentProps<'div'>) {
   const { carouselRef, orientation } = useCarousel()
   return (
-    <div ref={carouselRef} className="overflow-hidden" data-slot="carousel-content">
+    <div ref={carouselRef} className={cn('overflow-hidden', orientation === 'horizontal' && 'overscroll-x-contain')} data-slot="carousel-content">
       <div className={cn('flex', orientation === 'horizontal' ? '-ml-4' : '-mt-4 flex-col', className)} {...props} />
     </div>
   )
