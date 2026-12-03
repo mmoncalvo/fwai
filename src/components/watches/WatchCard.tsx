@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FileText } from 'lucide-react'
 import type { WatchDTO } from '@shared/watches'
 import { formatUsd, watchFacts } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -30,8 +31,14 @@ export default function WatchCard({ watch, onOpen, className }: { watch: WatchDT
       {/* Fuera del botón de la ficha: un enlace no puede ir dentro de un botón */}
       <div className="flex items-center gap-2 px-4 pb-4">
         <span className="font-semibold">{formatUsd(watch.priceUsd)}</span>
-        <button type="button" onClick={onOpen} className="ml-auto text-xs font-medium text-gold underline-offset-4 hover:underline group-hover:underline">
-          Ver ficha
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Ver ficha del ${watch.brand} ${watch.model}`}
+          title="Ver ficha"
+          className="ml-auto inline-flex size-9 items-center justify-center rounded-full text-gold transition hover:scale-110 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <FileText className="size-[22px]" />
         </button>
         <WhatsAppButton watch={watch} />
       </div>
