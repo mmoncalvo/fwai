@@ -52,7 +52,8 @@ export function watchMetaTags(w: Watch, origin: string): string {
     ['name', 'twitter:description', description],
   ];
   if (w.images.length) {
-    const image = `${origin}${watchOgImagePath(w.slug)}`;
+    // La versión cambia con el reloj: WhatsApp guarda las imágenes por dirección.
+    const image = `${origin}${watchOgImagePath(w.slug)}?v=${new Date(w.updatedAt).getTime()}`;
     tags.push(
       ['property', 'og:image', image],
       ['property', 'og:image:secure_url', image],

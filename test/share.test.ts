@@ -34,7 +34,7 @@ describe('página pública de un reloj', () => {
     expect(r.type).toBe('text/html');
     expect(r.text).toContain('<title>Rolex Submariner Date · FWAI</title>');
     expect(r.text).toContain('<meta property="og:url" content="https://demo.trycloudflare.com/watch/rolex-submariner-16610lv" />');
-    expect(r.text).toContain('<meta property="og:image" content="https://demo.trycloudflare.com/og/watches/rolex-submariner-16610lv.jpg" />');
+    expect(r.text).toMatch(/<meta property="og:image" content="https:\/\/demo.trycloudflare.com\/og\/watches\/rolex-submariner-16610lv.jpg\?v=\d+" \/>/);
     expect(r.text).toContain('og:title" content="Rolex Submariner Date “Kermit” · USD 12.500"');
     expect(r.text).toContain('name="twitter:card" content="summary_large_image"');
     // Escapa el texto del reloj y saca la descripción genérica

@@ -108,7 +108,8 @@ export const config = {
   whatsappNumber: (process.env.WHATSAPP_NUMBER ?? '').replace(/\D/g, ''),
   /**
    * Dirección pública del sitio (https://fwai.ejemplo.com), para los enlaces que se comparten y las
-   * vistas previas. Sin definir se deduce de cada pedido (Host y X-Forwarded-*), que sirve con un túnel.
+   * vistas previas (en Render, RENDER_EXTERNAL_URL). Sin definir se deduce de cada pedido (Host y
+   * X-Forwarded-*), que sirve con un túnel.
    */
-  publicUrl: (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
+  publicUrl: (process.env.PUBLIC_URL?.trim() || process.env.RENDER_EXTERNAL_URL?.trim() || '').replace(/\/+$/, ''),
 };

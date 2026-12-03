@@ -36,9 +36,9 @@ La lectura corre sola cada `SYNC_INTERVAL_HOURS` horas (12 por defecto, 0 la apa
 
 ## WhatsApp y enlaces compartidos
 
-Las tarjetas de los relojes tienen un botón de WhatsApp que abre un chat con `WHATSAPP_NUMBER` (con código de país; sin valor el botón no aparece) y un mensaje con el reloj y el enlace a su página pública, `/watch/:slug`. Como la web es una SPA y los robots que arman la vista previa no ejecutan JavaScript, el servidor inyecta en esa página los metadatos Open Graph y Twitter (título, descripción, `og:url` y `og:image`) con direcciones absolutas; la imagen sale de `/og/watches/:slug.jpg`, la primera foto del reloj en 1200×630.
+Las tarjetas de los relojes tienen un botón de WhatsApp que abre un chat con `WHATSAPP_NUMBER` (con código de país; sin valor el botón no aparece) con un mensaje que es solo el enlace a la página pública del reloj, `/watch/:slug`: la foto, el nombre, el precio y la descripción los muestra WhatsApp en la vista previa. Como la web es una SPA y los robots que arman la vista previa no ejecutan JavaScript, el servidor inyecta en esa página los metadatos Open Graph y Twitter (título, descripción, `og:url` y `og:image`) con direcciones absolutas; la imagen sale de `/og/watches/:slug.jpg`, la primera foto del reloj en 1200×630.
 
-Las direcciones se arman con `PUBLIC_URL` o, sin ella, con el Host del pedido (y `X-Forwarded-*`), así que funcionan detrás de un túnel. WhatsApp no puede leer `localhost`: para probar la vista previa en local, levantá un túnel (`cloudflared tunnel --url http://localhost:3000`), abrí el chat desde la dirección `https://….trycloudflare.com` y mandá el mensaje. WhatsApp guarda la vista previa de cada dirección un tiempo; si cambiás algo, probá con otro reloj o con otro túnel.
+Las direcciones se arman con `PUBLIC_URL` (en Render, `RENDER_EXTERNAL_URL`) o, sin ella, con el Host del pedido (y `X-Forwarded-*`), así que funcionan detrás de un túnel. WhatsApp no puede leer `localhost`: para probar la vista previa en local, levantá un túnel (`cloudflared tunnel --url http://localhost:3000`), abrí el chat desde la dirección `https://….trycloudflare.com` y mandá el mensaje. WhatsApp guarda la vista previa de cada dirección un tiempo; si cambiás algo, probá con otro reloj o con otro túnel.
 
 ## Datos de ejemplo
 

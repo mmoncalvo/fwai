@@ -31,9 +31,10 @@ export function watchPageUrl(watch: Pick<WatchDTO, 'slug'>, site: SiteInfo | nul
   return `${site?.publicUrl || window.location.origin}/watch/${encodeURIComponent(watch.slug)}`
 }
 
-/** Enlace a WhatsApp con el mensaje armado; el enlace al reloj va al final para que se vea la vista previa. */
+/**
+ * Enlace a WhatsApp con solo la dirección de la página del reloj: la vista previa (foto, nombre,
+ * precio y descripción) la arma WhatsApp con los metadatos Open Graph de esa página.
+ */
 export function whatsappLink(watch: WatchDTO, site: SiteInfo) {
-  const name = `${watch.brand} ${watch.model}${watch.nickname ? ` “${watch.nickname}”` : ''}`
-  const text = `Hola, me interesa el ${name} (Ref. ${watch.reference}) que vi en FWAI. ¿Sigue disponible?\n${watchPageUrl(watch, site)}`
-  return `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(text)}`
+  return `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(watchPageUrl(watch, site))}`
 }
