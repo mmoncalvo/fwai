@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { NOTE_TOPIC_LABELS, NOTE_TOPICS, noteSchema, type KnowledgeNoteDTO, type NoteTopic } from '@shared/knowledge'
 import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
+import { useBreadcrumb } from '@/components/layout/AdminBreadcrumb'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
 import LoadMore from '@/components/LoadMore'
@@ -47,6 +48,7 @@ export default function Knowledge() {
   const { items: data, error, loading, reload } = notes
   // Con texto se prueba la memoria tal como la consulta el experto (significado + palabras)
   const memory = useApi<MemoryHit[]>(query.length >= 2 ? `/admin/memory/search?q=${encodeURIComponent(query)}` : null)
+  useBreadcrumb(sourceId ? [{ label: 'Fuentes y canales', to: '/admin/sources' }, { label: data?.[0]?.sourceTitle ?? 'Fuente' }, { label: 'Notas' }] : null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [draftError, setDraftError] = useState<string | null>(null)
 
@@ -73,11 +75,6 @@ export default function Knowledge() {
   return (
     <div className="grid gap-6">
       <PageHeader
-        breadcrumbs={
-          sourceId
-            ? [{ label: 'Fuentes y canales', to: '/admin/sources' }, { label: data?.[0]?.sourceTitle ?? 'Fuente' }, { label: 'Notas' }]
-            : undefined
-        }
         title={sourceId ? 'Notas de la fuente' : 'Conocimiento'}
         description="Lo que el experto aprendió de las fuentes. Lo consulta durante la charla; podés corregir o agregar notas."
         actions={

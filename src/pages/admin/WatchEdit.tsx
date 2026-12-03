@@ -19,6 +19,7 @@ import {
 } from '@shared/watches'
 import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
+import { useBreadcrumb } from '@/components/layout/AdminBreadcrumb'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,7 @@ export default function WatchEdit() {
   const [imageUrl, setImageUrl] = useState('')
   const [busyImages, setBusyImages] = useState(false)
   useTitle(isNew ? 'Nuevo reloj' : watch ? `${watch.brand} ${watch.model}` : 'Reloj')
+  useBreadcrumb([{ label: 'Stock', to: '/admin/stock' }, { label: isNew ? 'Nuevo reloj' : watch ? `${watch.brand} ${watch.model}` : '…' }])
 
   useEffect(() => {
     if (isNew) return
@@ -151,7 +153,6 @@ export default function WatchEdit() {
   return (
     <div className="grid gap-6">
       <PageHeader
-        breadcrumbs={[{ label: 'Stock', to: '/admin/stock' }, { label: isNew ? 'Nuevo reloj' : `${watch?.brand ?? ''} ${watch?.model ?? ''}` }]}
         title={isNew ? 'Nuevo reloj' : `${watch?.brand ?? ''} ${watch?.model ?? ''}`}
         description={isNew ? 'Cargá la ficha; las fotos se suman después de guardar.' : `Ref. ${watch?.reference}`}
         actions={

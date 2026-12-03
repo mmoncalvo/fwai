@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import type { BuyerProfile } from '@shared/chat'
 import type { WatchDTO } from '@shared/watches'
 import PageHeader from '@/components/layout/PageHeader'
+import { useBreadcrumb } from '@/components/layout/AdminBreadcrumb'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
 import { Card, CardContent } from '@/components/ui/card'
@@ -29,18 +30,12 @@ export default function ConversationDetail() {
   const [open, setOpen] = useState<WatchDTO | null>(null)
   useTitle(data?.title ?? 'Conversación')
   const title = data?.title ?? 'Conversación'
-  const breadcrumbs = [{ label: 'Conversaciones', to: '/admin/conversations' }, { label: title }]
+  useBreadcrumb([{ label: 'Conversaciones', to: '/admin/conversations' }, { label: loading ? '…' : title }])
   if (loading) return <LoadingRows rows={8} />
-  if (error || !data)
-    return (
-      <div className="grid gap-6">
-        <PageHeader breadcrumbs={breadcrumbs} title={title} />
-        <ErrorAlert message={error ?? 'No encontré la conversación'} />
-      </div>
-    )
+  if (error || !data) return <ErrorAlert message={error ?? 'No encontré la conversación'} />
   return (
     <div className="grid gap-6">
-      <PageHeader breadcrumbs={breadcrumbs} title={title} description={`Motor: ${data.engine}`} />
+      <PageHeader title={title} description={`Motor: ${data.engine}`} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <Card>
           <CardContent className="space-y-4">
