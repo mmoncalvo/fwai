@@ -27,7 +27,7 @@ En la capa gratuita de Gemini, Google puede usar el contenido para mejorar sus p
 
 Se leen las vistas públicas, sin APIs oficiales ni cuentas conectadas:
 
-- **YouTube**: id del canal desde su página y todos sus videos desde la pestaña Videos (la página pública y sus páginas siguientes), de los más nuevos a los más viejos y de a `YOUTUBE_MAX_NEW_PER_SYNC` (30) por lectura; las lecturas siguientes solo agregan los que faltan. Si la pestaña no se puede leer, usa el feed RSS público (los últimos 15). Al procesar, Gemini mira el video.
+- **YouTube**: id del canal desde su página y sus `YOUTUBE_VIDEOS_PER_CHANNEL` (100) videos más vistos desde la pestaña Videos (orden Populares y sus páginas siguientes; `YOUTUBE_SORT=latest` toma los más nuevos), de a `YOUTUBE_MAX_NEW_PER_SYNC` (30) por lectura; las lecturas siguientes solo agregan los que faltan. Si la pestaña no se puede leer, usa el feed RSS público (los últimos 15). Al procesar, Gemini mira el video.
 - **Instagram y TikTok**: best effort. Sin sesión muestran muy poco y sus términos prohíben la lectura automática, así que puede no traer nada; en ese caso el canal lo informa. Un post suelto se agrega por URL (leyenda pública) o pegando el texto a mano.
 
 La lectura corre sola cada `SYNC_INTERVAL_HOURS` horas (12 por defecto, 0 la apaga) mientras el servidor está levantado, y a mano con `npm run sources:sync` (sirve para cron) o desde el admin.

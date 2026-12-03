@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVideoGrid } from '../server/services/scrape/youtube.js';
+import { parseSortChips, parseVideoGrid } from '../server/services/scrape/youtube.js';
 
 const video = (id: string, title: string) => ({ richItemRenderer: { content: { videoRenderer: { videoId: id, title: { runs: [{ text: title }] } } } } });
 const lockup = (id: string, title: string) => ({
@@ -26,5 +26,20 @@ describe('lista de videos de YouTube', () => {
   it('lee las páginas siguientes y detecta la última', () => {
     const res = [{ appendContinuationItemsAction: { continuationItems: [video('ccccccccccc', 'AP Royal Oak')] } }];
     expect(parseVideoGrid(res)).toEqual({ videos: [{ videoId: 'ccccccccccc', title: 'AP Royal Oak', publishedAt: null, description: null }], continuation: null });
+  });
+});
+
+describe('chips de orden de YouTube', () => {
+  it('encuentra los chips con su texto y token', () => {
+    const header = {
+      feedFilterChipBarRenderer: {
+        contents: ['Recientes', 'Populares', 'Más antiguos'].map((t, i) => ({ chipCloudChipRenderer: { text: { simpleText: t }, navigationEndpoint: { continuationCommand: { token: `T${i}` } } } })),
+      },
+    };
+    expect(parseSortChips(header)).toEqual([
+      { label: 'Recientes', token: 'T0' },
+      { label: 'Populares', token: 'T1' },
+      { label: 'Más antiguos', token: 'T2' },
+    ]);
   });
 });

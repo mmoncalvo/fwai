@@ -135,11 +135,32 @@ function selectedTab(data: Json): unknown {
   return data.contents ?? data;
 }
 
+/** Los chips de orden de la pestaña Videos (Recientes, Populares, Más antiguos) con su token. */
+export function parseSortChips(root: unknown): { label: string; token: string }[] {
+  const chips: { label: string; token: string }[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!isObj(node)) return;
+    const chip = node.chipCloudChipRenderer ?? node.chipViewModel;
+    if (isObj(chip)) {
+      const token = JSON.stringify(chip).match(/"continuationCommand":\{"token":"([^"]+)"/)?.[1];
+      if (token) chips.push({ label: text(chip.text), token });
+      return;
+    }
+    for (const value of Object.values(node)) walk(value);
+  };
+  walk(root);
+  return chips;
+}
+
+export type VideoSort = 'popular' | 'latest';
+
 /**
- * Todos los videos del canal, de a una página por vez (unos 30) y de los más nuevos a los más viejos.
- * Sigue paginando mientras quien la usa siga pidiendo, así puede cortar cuando ya tiene lo que necesita.
+ * Los videos del canal, de a una página por vez (unos 30): por defecto de los más vistos a los menos vistos
+ * (chip "Populares"); con sort 'latest', de los más nuevos a los más viejos. Sigue paginando mientras quien
+ * la usa siga pidiendo, así puede cortar cuando ya tiene los que necesita.
  */
-export async function* youtubeVideoPages(channelId: string, opts: { maxPages?: number; pauseMs?: number } = {}): AsyncGenerator<ChannelVideo[]> {
+export async function* youtubeVideoPages(channelId: string, opts: { sort?: VideoSort; maxPages?: number; pauseMs?: number } = {}): AsyncGenerator<ChannelVideo[]> {
   const maxPages = opts.maxPages ?? 200;
   const pauseMs = opts.pauseMs ?? 800;
   const html = await fetchPublic(`https://www.youtube.com/channel/${channelId}/videos`);
@@ -149,11 +170,8 @@ export async function* youtubeVideoPages(channelId: string, opts: { maxPages?: n
   const clientVersion = html.match(/"INNERTUBE_CONTEXT_CLIENT_VERSION":"([^"]+)"/)?.[1] ?? html.match(/"clientVersion":"([\d.]+)"/)?.[1];
   const visitorData = html.match(/"VISITOR_DATA":"([^"]+)"/)?.[1];
 
-  let page = parseVideoGrid(selectedTab(data));
-  if (!page.videos.length && !page.continuation) throw new Error('No encontré videos en la pestaña Videos del canal');
-  for (let n = 1; ; n++) {
-    if (page.videos.length) yield page.videos;
-    if (!page.continuation || n >= maxPages || !clientVersion) return;
+  // El mismo pedido que hace la web al bajar o al tocar un chip de orden.
+  const browse = async (continuation: string) => {
     await sleep(pauseMs);
     const res = await fetch(`https://www.youtube.com/youtubei/v1/browse?prettyPrint=false${apiKey ? `&key=${apiKey}` : ''}`, {
       method: 'POST',
@@ -165,18 +183,35 @@ export async function* youtubeVideoPages(channelId: string, opts: { maxPages?: n
         Origin: 'https://www.youtube.com',
         Referer: `https://www.youtube.com/channel/${channelId}/videos`,
         'X-Youtube-Client-Name': '1',
-        'X-Youtube-Client-Version': clientVersion,
+        'X-Youtube-Client-Version': clientVersion!,
         ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}),
       },
       body: JSON.stringify({
         context: { client: { clientName: 'WEB', clientVersion, hl: 'es-419', gl: 'AR', ...(visitorData ? { visitorData } : {}) } },
-        continuation: page.continuation,
+        continuation,
       }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`YouTube respondió ${res.status} al pedir más videos`);
     const json = (await res.json()) as Json;
-    page = parseVideoGrid(json.onResponseReceivedActions ?? json.onResponseReceivedEndpoints ?? json);
+    return parseVideoGrid(json.onResponseReceivedActions ?? json.onResponseReceivedEndpoints ?? json);
+  };
+
+  const tab = selectedTab(data);
+  let page = parseVideoGrid(tab);
+  if (!page.videos.length && !page.continuation) throw new Error('No encontré videos en la pestaña Videos del canal');
+  if ((opts.sort ?? 'popular') === 'popular') {
+    const chips = parseSortChips(tab);
+    // El chip se busca por su texto y, si cambió, por su lugar (Recientes, Populares, Más antiguos).
+    const popular = chips.find((c) => /popular|vistos/i.test(c.label)) ?? (chips.length === 3 ? chips[1] : undefined);
+    if (!popular || !clientVersion) throw new Error('No encontré el orden por más vistos en la pestaña Videos');
+    page = await browse(popular.token);
+    if (!page.videos.length) throw new Error('YouTube no devolvió los videos más vistos del canal');
+  }
+  for (let n = 1; ; n++) {
+    if (page.videos.length) yield page.videos;
+    if (!page.continuation || n >= maxPages || !clientVersion) return;
+    page = await browse(page.continuation);
   }
 }
 

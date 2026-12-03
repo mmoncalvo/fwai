@@ -86,10 +86,15 @@ export const config = {
   /** Cada cuántas horas se leen los canales cargados (0 apaga la sincronización automática). */
   syncIntervalHours: isTest ? 0 : Number(process.env.SYNC_INTERVAL_HOURS ?? 12),
   /**
-   * Cuántos videos nuevos de un canal de YouTube se agregan por lectura, de los más nuevos a los más
-   * viejos. Un canal con cientos de videos se completa en varias lecturas sin saturar el cupo gratuito.
+   * Canales de YouTube: de cada canal se toman los primeros `videosPerChannel` videos en el orden
+   * `sort` (popular = los más vistos; latest = los más nuevos) y se agregan de a `newPerSync` por lectura,
+   * para no saturar el cupo gratuito. Las lecturas siguientes solo suman los que faltan.
    */
-  youtubeMaxNewPerSync: Math.max(1, Number(process.env.YOUTUBE_MAX_NEW_PER_SYNC) || 30),
+  youtube: {
+    sort: (process.env.YOUTUBE_SORT?.trim() === 'latest' ? 'latest' : 'popular') as 'popular' | 'latest',
+    videosPerChannel: Math.max(1, Number(process.env.YOUTUBE_VIDEOS_PER_CHANNEL) || 100),
+    newPerSync: Math.max(1, Number(process.env.YOUTUBE_MAX_NEW_PER_SYNC) || 30),
+  },
   /** Fotos del stock: las de ejemplo (versionadas) y las que se suben desde el admin. */
   imagesDir: path.resolve('data/images'),
   uploadsDir: isTest ? path.join(os.tmpdir(), 'fwai-test-uploads') : path.resolve(process.env.UPLOADS_DIR?.trim() || './data/uploads'),
