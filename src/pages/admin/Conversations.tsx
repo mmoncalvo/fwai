@@ -4,9 +4,10 @@ import { formatUsd, STYLE_LABELS } from '@shared/watches'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
+import LoadMore from '@/components/LoadMore'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useApi } from '@/hooks/useApi'
+import { usePaged } from '@/hooks/usePaged'
 import { useTitle } from '@/hooks/useTitle'
 
 interface Row {
@@ -24,7 +25,8 @@ export const budget = (p: BuyerProfile) =>
 
 export default function Conversations() {
   useTitle('Conversaciones')
-  const { data, error, loading } = useApi<Row[]>('/admin/conversations')
+  const list = usePaged<Row>('/admin/conversations')
+  const { items: data, error, loading } = list
   return (
     <div className="grid gap-6">
       <PageHeader title="Conversaciones" description="Lo que la gente vino a buscar y lo que el experto dedujo y recomendó." />
@@ -65,6 +67,7 @@ export default function Conversations() {
           </Table>
         </div>
       )}
+      {!loading && <LoadMore shown={data?.length ?? 0} total={list.total} hasMore={list.hasMore} loading={list.loadingMore} onClick={() => void list.loadMore()} noun="conversaciones" />}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
+import LoadMore from '@/components/LoadMore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -16,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
+import { usePaged } from '@/hooks/usePaged'
 import { useTitle } from '@/hooks/useTitle'
 
 interface MemoryHit {
@@ -41,7 +43,8 @@ export default function Knowledge() {
     const t = setTimeout(() => setQuery(q.trim()), 300)
     return () => clearTimeout(t)
   }, [q])
-  const { data, error, loading, reload } = useApi<KnowledgeNoteDTO[]>(`/admin/notes${sourceId ? `?sourceId=${sourceId}` : ''}`)
+  const notes = usePaged<KnowledgeNoteDTO>(`/admin/notes${sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : ''}`)
+  const { items: data, error, loading, reload } = notes
   // Con texto se prueba la memoria tal como la consulta el experto (significado + palabras)
   const memory = useApi<MemoryHit[]>(query.length >= 2 ? `/admin/memory/search?q=${encodeURIComponent(query)}` : null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -156,6 +159,9 @@ export default function Knowledge() {
             </Card>
           ))}
         </div>
+      )}
+      {query.length < 2 && !loading && (
+        <LoadMore shown={data?.length ?? 0} total={notes.total} hasMore={notes.hasMore} loading={notes.loadingMore} onClick={() => void notes.loadMore()} noun="notas" />
       )}
 
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
