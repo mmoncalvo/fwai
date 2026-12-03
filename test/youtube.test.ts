@@ -25,7 +25,7 @@ describe('lista de videos de YouTube', () => {
 
   it('lee las páginas siguientes y detecta la última', () => {
     const res = [{ appendContinuationItemsAction: { continuationItems: [video('ccccccccccc', 'AP Royal Oak')] } }];
-    expect(parseVideoGrid(res)).toEqual({ videos: [{ videoId: 'ccccccccccc', title: 'AP Royal Oak', publishedAt: null, description: null }], continuation: null });
+    expect(parseVideoGrid(res)).toMatchObject({ videos: [{ videoId: 'ccccccccccc', title: 'AP Royal Oak' }], continuation: null });
   });
 });
 
@@ -40,6 +40,29 @@ describe('chips de orden de YouTube', () => {
       { label: 'Recientes', token: 'T0' },
       { label: 'Populares', token: 'T1' },
       { label: 'Más antiguos', token: 'T2' },
+    ]);
+  });
+});
+
+describe('Shorts y datos del listado', () => {
+  it('lee Shorts en sus dos formatos y las vistas y duración de los videos', () => {
+    const grid = [
+      { shortsLockupViewModel: { entityId: 'shorts-shelf-item-ddddddddddd', onTap: { innertubeCommand: { reelWatchEndpoint: { videoId: 'ddddddddddd' } } }, overlayMetadata: { primaryText: { content: 'Rolex en 30 segundos' }, secondaryText: { content: '1,2 M de vistas' } } } },
+      { reelItemRenderer: { videoId: 'eeeeeeeeeee', headline: { simpleText: 'Omega Speedmaster' }, viewCountText: { simpleText: '900 k vistas' } } },
+      { videoRenderer: { videoId: 'fffffffffff', title: { runs: [{ text: 'Patek 5711' }] }, viewCountText: { simpleText: '50.000 vistas' }, lengthText: { simpleText: '12:34' } } },
+      {
+        lockupViewModel: {
+          contentId: 'ggggggggggg',
+          contentImage: { thumbnailViewModel: { overlays: [{ thumbnailOverlayBadgeViewModel: { thumbnailBadges: [{ thumbnailBadgeViewModel: { text: '1:02:03' } }] } }] } },
+          metadata: { lockupMetadataViewModel: { title: { content: 'AP 15500' }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '3,4 M de vistas' } }, { text: { content: 'hace 2 años' } }] }] } } } },
+        },
+      },
+    ];
+    expect(parseVideoGrid(grid).videos.map((v) => [v.videoId, v.kind, v.title, v.views, v.duration])).toEqual([
+      ['ddddddddddd', 'short', 'Rolex en 30 segundos', '1,2 M de vistas', null],
+      ['eeeeeeeeeee', 'short', 'Omega Speedmaster', '900 k vistas', null],
+      ['fffffffffff', 'video', 'Patek 5711', '50.000 vistas', '12:34'],
+      ['ggggggggggg', 'video', 'AP 15500', '3,4 M de vistas', '1:02:03'],
     ]);
   });
 });

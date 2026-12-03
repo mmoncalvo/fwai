@@ -30,7 +30,7 @@ server/app.ts       → createApp(): cors, json, rutas /api, 404 y errores
 server/models/      → sequelize-typescript; cada modelo se agrega a `models` en models/index.ts
 server/routes/      → health, auth, chat (NDJSON), watches (público), admin (requireAuth)
 server/services/expert/ → prompt, tools (neutras), gemini, claude, demo, extract; currentEngine() elige el motor
-server/services/scrape/ → vistas públicas de YouTube (pestaña Videos paginada, feed RSS de respaldo), Instagram y TikTok (best effort)
+server/services/scrape/ → vistas públicas de YouTube (pestañas Videos y Shorts paginadas, datos de la página de cada video, feed RSS de respaldo), Instagram y TikTok (best effort)
 server/middleware/  → requireAuth (JWT Bearer), rateLimit, errorHandler (HttpError)
 server/services/    → seed, response (helper ok)
 shared/             → types.ts (ApiResponse, Me), schemas.ts (zod, compartido con los formularios)
