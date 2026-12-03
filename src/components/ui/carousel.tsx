@@ -196,7 +196,7 @@ function CarouselDots({ className, ...props }: React.ComponentProps<'div'>) {
   const { snaps, selected, scrollTo } = useCarousel()
   if (snaps.length < 2) return null
   return (
-    <div data-slot="carousel-dots" className={cn('flex items-center gap-1.5', className)} {...props}>
+    <div data-slot="carousel-dots" className={cn('flex items-center gap-2', className)} {...props}>
       {snaps.map((_, i) => (
         <button
           key={i}
@@ -204,7 +204,7 @@ function CarouselDots({ className, ...props }: React.ComponentProps<'div'>) {
           onClick={() => scrollTo(i)}
           aria-label={`Ir a la posición ${i + 1}`}
           aria-current={i === selected}
-          className={cn('h-1.5 rounded-full transition-all duration-300', i === selected ? 'w-5 bg-foreground/80' : 'w-1.5 bg-foreground/20 hover:bg-foreground/40')}
+          className={cn('h-2 rounded-full transition-all duration-300', i === selected ? 'w-7 bg-foreground/80' : 'w-2 bg-foreground/20 hover:bg-foreground/40')}
         />
       ))}
     </div>
