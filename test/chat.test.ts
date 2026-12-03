@@ -178,8 +178,8 @@ describe('admin', () => {
     expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(201);
     expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(409);
     const list = await request(app).get('/api/admin/channels').set(auth(token));
-    // Los dos canales de ejemplo más el nuevo
-    expect(list.body.data).toHaveLength(3);
+    // Los tres canales de ejemplo más el nuevo
+    expect(list.body.data).toHaveLength(4);
   });
 });
 
