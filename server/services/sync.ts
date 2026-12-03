@@ -7,7 +7,8 @@ import { currentEngine } from './expert/index.js';
 import { sleep } from './scrape/http.js';
 import { indexLater, indexSource } from './memory.js';
 import { instagramPost, socialProfile, tiktokVideo } from './scrape/social.js';
-import { listYoutubeVideos, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, type ScrapedItem } from './scrape/youtube.js';
+import { config } from '../config.js';
+import { listYoutubeFeed, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, youtubeVideoPages, type ChannelVideo, type ScrapedItem, type VideoSort } from './scrape/youtube.js';
 
 async function saveItems(kind: SourceKind, channelName: string | null, items: ScrapedItem[]) {
   let created = 0;
@@ -20,6 +21,52 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
   return created;
 }
 
+const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`;
+
+async function unknownVideos(videos: ChannelVideo[]) {
+  const known = new Set((await Source.findAll({ where: { url: { [Op.in]: videos.map((v) => watchUrl(v.videoId)) } }, attributes: ['url'] })).map((s) => s.url));
+  return videos.filter((v) => !known.has(watchUrl(v.videoId)));
+}
+
+/** De una pestaña del canal, los que todavía no son fuentes entre sus primeros `limit` (como mucho `want` + 1). */
+async function pickFromTab(channelId: string, tab: 'videos' | 'shorts', limit: number, want: number, sort: VideoSort) {
+  const picked: ChannelVideo[] = [];
+  let scanned = 0;
+  if (limit <= 0 || want <= 0) return picked;
+  for await (const page of youtubeVideoPages(channelId, { tab, sort })) {
+    const top = page.slice(0, limit - scanned);
+    scanned += top.length;
+    picked.push(...(await unknownVideos(top)));
+    if (scanned >= limit || picked.length > want) break;
+  }
+  return picked;
+}
+
+/**
+ * Videos y Shorts del canal que todavía no son fuentes, tomados de los primeros `videos` y `shorts`
+ * de cada pestaña en el orden elegido (por defecto, los más vistos) y como mucho `batch` por lectura
+ * (primero los videos), para no cargarle cientos de golpe a la capa gratuita de Gemini. Así un canal
+ * de miles de videos no se recorre entero. Si la pestaña Videos falla, usa el feed RSS (los últimos 15).
+ */
+export async function newYoutubeVideos(channelId: string, opts: { videos: number; shorts: number; batch: number; sort: VideoSort }): Promise<{ videos: ChannelVideo[]; note: string | null }> {
+  const notes: string[] = [];
+  let picked: ChannelVideo[];
+  try {
+    picked = await pickFromTab(channelId, 'videos', opts.videos, opts.batch, opts.sort);
+  } catch (err) {
+    console.warn(`[sync] pestaña Videos de ${channelId} no disponible, uso el feed RSS:`, (err as Error).message);
+    picked = (await unknownVideos(await listYoutubeFeed(channelId))).map((v) => ({ ...v, kind: 'video' as const }));
+    notes.push('De los videos largos solo se leyeron los últimos 15 (feed RSS)');
+  }
+  try {
+    picked.push(...(await pickFromTab(channelId, 'shorts', opts.shorts, opts.batch - picked.length, opts.sort)));
+  } catch (err) {
+    notes.push(`No se pudieron leer los Shorts: ${(err as Error).message}`);
+  }
+  if (picked.length > opts.batch) notes.push(`Quedan más: se traen ${opts.batch} por lectura`);
+  return { videos: picked.slice(0, opts.batch), note: notes.join('. ') || null };
+}
+
 export async function syncChannel(channel: Channel) {
   try {
     let created = 0;
@@ -29,11 +76,13 @@ export async function syncChannel(channel: Channel) {
         const resolved = await resolveYoutubeChannel(channel.handle);
         await channel.update({ externalId: resolved.id, name: channel.name ?? resolved.name });
       }
-      const videos = await listYoutubeVideos(channel.externalId!);
-      const known = new Set((await Source.findAll({ where: { url: { [Op.in]: videos.map((v) => `https://www.youtube.com/watch?v=${v.videoId}`) } }, attributes: ['url'] })).map((s) => s.url));
+      const found = await newYoutubeVideos(channel.externalId!, { videos: config.youtube.videosPerChannel, shorts: config.youtube.shortsPerChannel, batch: config.youtube.newPerSync, sort: config.youtube.sort });
+      note = found.note;
       const items: ScrapedItem[] = [];
-      for (const v of videos.filter((v) => !known.has(`https://www.youtube.com/watch?v=${v.videoId}`))) {
-        items.push(await youtubeVideo(v.videoId, v));
+      for (const v of found.videos) {
+        // Se lee la página de cada uno (descripción completa, vistas, duración); si no responde, quedan
+        // los datos del listado y Gemini igual mira el video al procesar.
+        items.push(await youtubeVideo(v.videoId, { ...v, title: v.title || v.videoId }));
         await sleep(1000);
       }
       created = await saveItems('youtube', channel.name, items);
@@ -57,7 +106,7 @@ export async function syncChannel(channel: Channel) {
 export async function sourceFromUrl(url: string) {
   const videoId = youtubeVideoId(url);
   const [kind, item]: [SourceKind, ScrapedItem] = videoId
-    ? ['youtube', await youtubeVideo(videoId)]
+    ? ['youtube', await youtubeVideo(videoId, /\/shorts\//.test(url) ? { kind: 'short' } : undefined)]
     : /instagram\.com/.test(url)
       ? ['instagram', await instagramPost(url)]
       : /tiktok\.com/.test(url)
