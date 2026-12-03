@@ -14,3 +14,11 @@ export interface Page<T> {
 
 export const PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 100;
+
+/** Datos públicos del sitio (GET /api/site). */
+export interface SiteInfo {
+  /** Número de WhatsApp de contacto, solo dígitos con código de país; null oculta el botón. */
+  whatsappNumber: string | null;
+  /** Dirección pública configurada (PUBLIC_URL); null usa la del navegador. */
+  publicUrl: string | null;
+}

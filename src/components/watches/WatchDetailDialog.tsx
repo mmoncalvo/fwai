@@ -7,6 +7,7 @@ import { formatUsd, watchSpecs } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import Lightbox from './Lightbox'
 import WatchGallery from './WatchGallery'
+import WhatsAppButton from './WhatsAppButton'
 
 /** Ficha completa de un reloj: fotos, datos técnicos, puntos fuertes y créditos de las fotos. */
 export default function WatchDetailDialog({ watch, open, onOpenChange }: { watch: WatchDTO | null; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -57,6 +58,7 @@ export default function WatchDetailDialog({ watch, open, onOpenChange }: { watch
               <Badge variant="outline">{SEGMENT_LABELS[watch.segment]}</Badge>
               {watch.status === 'reserved' && <Badge variant="warning">Reservado</Badge>}
             </div>
+            <WhatsAppButton watch={watch} label="Consultar por WhatsApp" />
             <p className="text-sm leading-relaxed text-muted-foreground">{watch.description}</p>
             {watch.highlights.length > 0 && (
               <ul className="space-y-1.5 text-sm">

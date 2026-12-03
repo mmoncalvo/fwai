@@ -5,6 +5,7 @@ import Chat from '@/pages/Chat'
 import LoadingRows from '@/components/LoadingRows'
 // El admin se carga a demanda: el chat público queda liviano
 const AppShell = lazy(() => import('@/components/layout/AppShell'))
+const WatchPage = lazy(() => import('@/pages/Watch'))
 const Login = lazy(() => import('@/pages/Login'))
 const Overview = lazy(() => import('@/pages/admin/Overview'))
 const Stock = lazy(() => import('@/pages/admin/Stock'))
@@ -40,6 +41,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Chat />} />
+      <Route path="/watch/:slug" element={<WatchPage />} />
       <Route path="/admin/*" element={<AdminRoutes />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

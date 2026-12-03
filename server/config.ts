@@ -101,4 +101,14 @@ export const config = {
   imagesDir: path.resolve('data/images'),
   uploadsDir: isTest ? path.join(os.tmpdir(), 'fwai-test-uploads') : path.resolve(process.env.UPLOADS_DIR?.trim() || './data/uploads'),
   maxUploadBytes: 10 * 1024 * 1024,
+  /**
+   * WhatsApp de contacto: las tarjetas de los relojes abren wa.me con este número (solo dígitos,
+   * con código de país). Vacío oculta el botón.
+   */
+  whatsappNumber: (process.env.WHATSAPP_NUMBER ?? '').replace(/\D/g, ''),
+  /**
+   * Dirección pública del sitio (https://fwai.ejemplo.com), para los enlaces que se comparten y las
+   * vistas previas. Sin definir se deduce de cada pedido (Host y X-Forwarded-*), que sirve con un túnel.
+   */
+  publicUrl: (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
 };

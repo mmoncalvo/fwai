@@ -17,7 +17,7 @@ import { useTitle } from '@/hooks/useTitle'
 const SUGGESTIONS = [
   'Busco mi primer reloj de lujo',
   'Un regalo de aniversario de hasta USD 10.000',
-  'Quiero un buzo para usar todos los días',
+  'Quiero un reloj de buceo para usar todos los días',
   '¿Qué reloj sostiene mejor su valor?',
 ]
 
