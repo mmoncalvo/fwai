@@ -122,6 +122,44 @@ describe('admin', () => {
     expect(p.body.data.error).toMatch(/GEMINI_API_KEY/);
   });
 
+  it('pagina el stock con cursor y "Ver más"', async () => {
+    const first = await request(app).get('/api/admin/watches?limit=20').set(auth(token));
+    expect(first.body.data.items).toHaveLength(20);
+    expect(first.body.data.total).toBe(44);
+    const ids = new Set<string>(first.body.data.items.map((w: { id: string }) => w.id));
+    let cursor: string | null = first.body.data.nextCursor;
+    while (cursor) {
+      const next = await request(app).get(`/api/admin/watches?limit=20&cursor=${cursor}`).set(auth(token));
+      for (const w of next.body.data.items) ids.add(w.id);
+      cursor = next.body.data.nextCursor;
+    }
+    expect(ids.size).toBe(44);
+  });
+
+  it('busca en el stock desde el servidor', async () => {
+    const r = await request(app).get('/api/admin/watches?q=nautilus').set(auth(token));
+    expect(r.body.data.total).toBeGreaterThan(0);
+    for (const w of r.body.data.items) expect(`${w.model} ${w.nickname ?? ''}`.toLowerCase()).toContain('nautilus');
+  });
+
+  it('pagina notas, fuentes y conversaciones', async () => {
+    const notes = await request(app).get('/api/admin/notes?limit=5').set(auth(token));
+    expect(notes.body.data.items).toHaveLength(5);
+    expect(notes.body.data.total).toBeGreaterThan(5);
+    const more = await request(app).get(`/api/admin/notes?limit=5&cursor=${notes.body.data.nextCursor}`).set(auth(token));
+    expect(more.body.data.items[0].id).not.toBe(notes.body.data.items[0].id);
+    const sources = await request(app).get('/api/admin/sources?limit=3').set(auth(token));
+    expect(sources.body.data.items).toHaveLength(3);
+    expect(sources.body.data).toHaveProperty('pending');
+    const convs = await request(app).get('/api/admin/conversations?limit=2').set(auth(token));
+    expect(convs.body.data.items.length).toBeLessThanOrEqual(2);
+  });
+
+  it('rechaza cursores y límites inválidos', async () => {
+    expect((await request(app).get('/api/admin/notes?cursor=basura').set(auth(token))).status).toBe(400);
+    expect((await request(app).get('/api/admin/notes?limit=1000').set(auth(token))).status).toBe(400);
+  });
+
   it('registra canales y no duplica', async () => {
     const body = { platform: 'youtube', handle: '@canaldeprueba' };
     expect((await request(app).post('/api/admin/channels').set(auth(token)).send(body)).status).toBe(201);

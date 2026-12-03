@@ -18,6 +18,7 @@ import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
+import LoadMore from '@/components/LoadMore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,6 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
+import { usePaged } from '@/hooks/usePaged'
 import { useTitle } from '@/hooks/useTitle'
 
 const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca')
@@ -159,7 +161,8 @@ function Channels() {
 const EMPTY_SOURCE = { kind: 'youtube' as SourceKind, title: '', channel: '', url: '', publishedAt: '', content: '' }
 
 function SourcesList() {
-  const { data, error, loading, reload } = useApi<SourceDTO[]>('/admin/sources')
+  const list = usePaged<SourceDTO, { pending: number }>('/admin/sources')
+  const { items: data, error, loading, reload } = list
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
@@ -213,7 +216,7 @@ function SourcesList() {
     }
   }
 
-  const pending = data?.filter((s) => s.status === 'pending').length ?? 0
+  const pending = list.extra?.pending ?? 0
 
   return (
     <div className="grid gap-4">
@@ -289,6 +292,7 @@ function SourcesList() {
           </Table>
         </div>
       )}
+      {!loading && <LoadMore shown={data?.length ?? 0} total={list.total} hasMore={list.hasMore} loading={list.loadingMore} onClick={() => void list.loadMore()} noun="fuentes" />}
 
       <Dialog open={manualOpen} onOpenChange={setManualOpen}>
         <DialogContent className="sm:max-w-2xl">

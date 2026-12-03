@@ -1,5 +1,6 @@
 // Admin: stock, fuentes, conocimiento, criterios del experto y conversaciones. Todo pide sesión.
 import { Router } from 'express';
+import { Op, type WhereOptions } from 'sequelize';
 import { z } from 'zod';
 import { Channel, ChatMessage, Conversation, KnowledgeNote, Source, Watch } from '../models/index.js';
 import { HttpError } from '../middleware/errorHandler.js';
@@ -16,6 +17,8 @@ import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } f
 import { currentEngine } from '../services/expert/index.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
+import { isPostgres } from '../db.js';
+import { pageOf, pageParams, toPage } from '../services/pagination.js';
 
 export const adminRoutes = Router();
 adminRoutes.use(requireAuth);
@@ -43,9 +46,16 @@ adminRoutes.get('/overview', async (_req, res) => {
 });
 
 // -------------------------------------------------------------------- stock
-adminRoutes.get('/watches', async (_req, res) => {
-  const rows = await Watch.findAll({ order: [['brand', 'ASC'], ['priceUsd', 'ASC']] });
-  ok(res, rows.map(toWatchDTO));
+/** Stock paginado; ?q= busca en marca, modelo, referencia y apodo. */
+adminRoutes.get('/watches', async (req, res) => {
+  const page = pageParams(req.query);
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const like = isPostgres ? Op.iLike : Op.like;
+  const where: WhereOptions = q
+    ? { [Op.or]: ['brand', 'model', 'reference', 'nickname'].map((f) => ({ [f]: { [like]: `%${q.replace(/[%_\\]/g, '')}%` } })) }
+    : {};
+  const { rows, count } = await Watch.findAndCountAll({ where, order: [['brand', 'ASC'], ['priceUsd', 'ASC'], ['id', 'ASC']], limit: page.limit, offset: page.offset });
+  ok(res, toPage(rows.map(toWatchDTO), page, count));
 });
 
 adminRoutes.get('/watches/:id', async (req, res) => {
@@ -105,10 +115,13 @@ adminRoutes.put('/watches/:id/images', async (req, res) => {
 });
 
 // ------------------------------------------------------------------ fuentes
-adminRoutes.get('/sources', async (_req, res) => {
-  const rows = await Source.findAll({ order: [['createdAt', 'DESC']] });
+/** Fuentes paginadas, las más nuevas primero; `pending` cuenta todas las pendientes. */
+adminRoutes.get('/sources', async (req, res) => {
+  const page = pageParams(req.query);
+  const { rows, count } = await Source.findAndCountAll({ order: [['createdAt', 'DESC'], ['id', 'ASC']], limit: page.limit, offset: page.offset });
   const counts = await noteCounts(rows.map((r) => r.id));
-  ok(res, rows.map((r) => toSourceDTO(r, counts.get(r.id) ?? 0)));
+  const pending = await Source.count({ where: { status: 'pending' } });
+  ok(res, { ...toPage(rows.map((r) => toSourceDTO(r, counts.get(r.id) ?? 0)), page, count), pending });
 });
 
 adminRoutes.post('/sources', async (req, res) => {
@@ -213,12 +226,19 @@ adminRoutes.post('/channels/sync', async (_req, res) => {
 
 // -------------------------------------------------------------- conocimiento
 adminRoutes.get('/notes', async (req, res) => {
+  const page = pageParams(req.query);
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const sourceId = typeof req.query.sourceId === 'string' ? req.query.sourceId : null;
-  const notes = q
-    ? await searchNotes(q, 100)
-    : await KnowledgeNote.findAll({ where: sourceId ? { sourceId } : {}, include: [{ model: Source, attributes: ['title'] }], order: [['createdAt', 'DESC']] });
-  ok(res, notes.map(toNoteDTO));
+  if (q) return ok(res, pageOf((await searchNotes(q, 500)).map(toNoteDTO), page));
+  const { rows, count } = await KnowledgeNote.findAndCountAll({
+    where: sourceId ? { sourceId } : {},
+    include: [{ model: Source, attributes: ['title'] }],
+    order: [['createdAt', 'DESC'], ['id', 'ASC']],
+    limit: page.limit,
+    offset: page.offset,
+    distinct: true,
+  });
+  ok(res, toPage(rows.map(toNoteDTO), page, count));
 });
 
 adminRoutes.post('/notes', async (req, res) => {
@@ -263,13 +283,14 @@ adminRoutes.put('/settings/expert', async (req, res) => {
 });
 
 // ------------------------------------------------------------ conversaciones
-adminRoutes.get('/conversations', async (_req, res) => {
-  const rows = await Conversation.findAll({ order: [['updatedAt', 'DESC']], limit: 200 });
+adminRoutes.get('/conversations', async (req, res) => {
+  const page = pageParams(req.query);
+  const { rows, count: total } = await Conversation.findAndCountAll({ order: [['updatedAt', 'DESC'], ['id', 'ASC']], limit: page.limit, offset: page.offset });
   const counts = await ChatMessage.count({ where: { conversationId: rows.map((r) => r.id) }, group: ['conversationId'] });
   const byId = new Map((counts as unknown as { conversationId: string; count: number }[]).map((c) => [c.conversationId, Number(c.count)]));
   ok(
     res,
-    rows.map((c) => ({
+    toPage(rows.map((c) => ({
       id: c.id,
       title: c.title,
       engine: c.engine,
@@ -277,7 +298,7 @@ adminRoutes.get('/conversations', async (_req, res) => {
       recommendedCount: c.recommendedWatchIds?.length ?? 0,
       messageCount: byId.get(c.id) ?? 0,
       updatedAt: (c.get('updatedAt') as Date).toISOString(),
-    })),
+    })), page, total),
   );
 });
 

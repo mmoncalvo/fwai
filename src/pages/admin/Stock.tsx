@@ -1,26 +1,32 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { SEGMENT_LABELS, WATCH_STATUS_LABELS, type WatchDTO } from '@shared/watches'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
 import LoadingRows from '@/components/LoadingRows'
+import LoadMore from '@/components/LoadMore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useApi } from '@/hooks/useApi'
+import { usePaged } from '@/hooks/usePaged'
 import { useTitle } from '@/hooks/useTitle'
 import { formatUsd } from '@/lib/format'
-
-const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 export default function Stock() {
   useTitle('Stock')
   const navigate = useNavigate()
-  const { data, error, loading } = useApi<WatchDTO[]>('/admin/watches')
   const [q, setQ] = useState('')
-  const rows = useMemo(() => (data ?? []).filter((w) => !q || fold(`${w.brand} ${w.model} ${w.reference} ${w.nickname ?? ''}`).includes(fold(q))), [data, q])
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300)
+    return () => clearTimeout(t)
+  }, [q])
+  // La búsqueda la hace el servidor, así encuentra también lo que no se cargó todavía
+  const list = usePaged<WatchDTO>(`/admin/watches${query ? `?q=${encodeURIComponent(query)}` : ''}`)
+  const { error, loading } = list
+  const rows = list.items ?? []
 
   return (
     <div className="grid gap-6">
@@ -80,6 +86,8 @@ export default function Stock() {
           </Table>
         </div>
       )}
+      {!loading && !rows.length && !error && <p className="text-sm text-muted-foreground">{query ? 'No hay relojes que coincidan.' : 'Todavía no hay relojes cargados.'}</p>}
+      {!loading && <LoadMore shown={rows.length} total={list.total} hasMore={list.hasMore} loading={list.loadingMore} onClick={() => void list.loadMore()} noun="relojes" />}
     </div>
   )
 }
