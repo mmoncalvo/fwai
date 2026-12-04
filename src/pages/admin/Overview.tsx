@@ -12,7 +12,7 @@ interface OverviewData {
   engine: 'gemini' | 'claude' | 'ollama' | 'demo'
   memory: { enabled: boolean; model: string; chunks: number }
   model: string | null
-  syncIntervalHours: number
+  syncIntervalMinutes: number
   channels: number
   pendingSources: number
   watches: number
@@ -76,7 +76,9 @@ export default function Overview() {
             <CardContent className="space-y-1 text-sm text-muted-foreground">
               <p>
                 {data.channels} {data.channels === 1 ? 'canal activo' : 'canales activos'}.{' '}
-                {data.syncIntervalHours > 0 ? `Se leen cada ${data.syncIntervalHours} horas.` : 'La lectura automática está apagada (SYNC_INTERVAL_HOURS=0).'}
+                {data.syncIntervalMinutes > 0
+                  ? `Se leen cada ${data.syncIntervalMinutes % 60 === 0 ? `${data.syncIntervalMinutes / 60} ${data.syncIntervalMinutes === 60 ? 'hora' : 'horas'}` : `${data.syncIntervalMinutes} minutos`}.`
+                  : 'La lectura automática está apagada (SYNC_INTERVAL_MINUTES=0).'}
               </p>
               <p>{data.pendingSources} {data.pendingSources === 1 ? 'fuente pendiente' : 'fuentes pendientes'} de procesar.</p>
               <p>

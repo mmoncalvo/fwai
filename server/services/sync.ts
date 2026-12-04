@@ -158,11 +158,23 @@ export async function syncAll() {
   }
 }
 
-/** Corre syncAll cada N horas mientras el servidor esté levantado. */
-export function startSyncSchedule(hours: number) {
-  if (!hours || hours <= 0) return;
-  const run = () => void syncAll().catch((err) => console.error('[sync]', err));
-  setTimeout(run, 60_000);
-  setInterval(run, hours * 3_600_000).unref();
-  console.log(`[sync] canales cada ${hours} h`);
+/**
+ * Corre syncAll cada N minutos mientras el servidor esté levantado. La próxima lectura se agenda recién
+ * cuando termina la anterior, así nunca se pisan aunque una tarde más que el intervalo; y si justo hay
+ * una lectura manual en curso, `syncAll` la saltea.
+ */
+export function startSyncSchedule(minutes: number) {
+  if (!minutes || minutes <= 0) return;
+  const schedule = (delay: number) => setTimeout(run, delay).unref();
+  const run = async () => {
+    try {
+      await syncAll();
+    } catch (err) {
+      console.error('[sync]', err);
+    } finally {
+      schedule(minutes * 60_000);
+    }
+  };
+  schedule(60_000);
+  console.log(`[sync] canales cada ${minutes} min`);
 }

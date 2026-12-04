@@ -49,6 +49,14 @@ function llmProvider(): LlmProvider {
   return 'demo';
 }
 
+function syncMinutes() {
+  const minutes = process.env.SYNC_INTERVAL_MINUTES?.trim();
+  if (minutes) return Math.max(0, Number(minutes) || 0);
+  const hours = process.env.SYNC_INTERVAL_HOURS?.trim();
+  if (hours) return Math.max(0, Math.round((Number(hours) || 0) * 60));
+  return 30;
+}
+
 export const config = {
   isProduction,
   isTest,
@@ -83,8 +91,11 @@ export const config = {
   /** Ollama (opcional, 100 % local): servidor y modelo para LLM_PROVIDER=ollama. */
   ollamaHost: process.env.OLLAMA_HOST?.trim() || 'http://127.0.0.1:11434',
   ollamaModel: process.env.OLLAMA_MODEL?.trim() || 'qwen3:4b',
-  /** Cada cuántas horas se leen los canales cargados (0 apaga la sincronización automática). */
-  syncIntervalHours: isTest ? 0 : Number(process.env.SYNC_INTERVAL_HOURS ?? 12),
+  /**
+   * Cada cuántos minutos se leen los canales cargados (0 apaga la sincronización automática).
+   * SYNC_INTERVAL_MINUTES manda; si no está, se usa SYNC_INTERVAL_HOURS (compatibilidad); por defecto 30 min.
+   */
+  syncIntervalMinutes: isTest ? 0 : syncMinutes(),
   /**
    * Canales de YouTube: de cada canal se toman los primeros `videosPerChannel` videos y `shortsPerChannel`
    * Shorts en el orden `sort` (popular = los más vistos; latest = los más nuevos) y se agregan de a

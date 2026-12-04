@@ -35,7 +35,7 @@ adminRoutes.get('/overview', async (_req, res) => {
   ok(res, {
     engine: currentEngine(),
     model: currentEngine() === 'gemini' ? config.geminiModel : currentEngine() === 'claude' ? config.anthropicModel : null,
-    syncIntervalHours: config.syncIntervalHours,
+    syncIntervalMinutes: config.syncIntervalMinutes,
     channels: await Channel.count({ where: { active: true } }),
     pendingSources: await Source.count({ where: { status: 'pending' } }),
     memory: await memoryStats(),

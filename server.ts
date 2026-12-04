@@ -37,7 +37,7 @@ async function main() {
 }
 
 function listen(app: express.Express) {
-  startSyncSchedule(config.syncIntervalHours);
+  startSyncSchedule(config.syncIntervalMinutes);
   app.listen(config.port, () => {
     console.log(`fwai escuchando en http://localhost:${config.port}`);
   });
