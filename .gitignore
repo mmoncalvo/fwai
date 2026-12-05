@@ -13,3 +13,5 @@ database.sqlite-journal
 /data/images/candidates-more/
 /data/images/candidates-new/
 database.sqlite.bak-*
+chat-eval*.md
+chat-try*.md

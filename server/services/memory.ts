@@ -71,8 +71,8 @@ export async function indexNote(note: KnowledgeNote) {
 export async function indexSource(source: Source) {
   await KnowledgeChunk.destroy({ where: { sourceId: source.id, noteId: null } });
   invalidate();
-  const head = `${source.title}${source.channel ? ` (${source.channel})` : ''}`;
-  return store(chunkText(source.content).map((text) => ({ sourceId: source.id, noteId: null, text: `${head}: ${text}` })));
+  // Solo el título como contexto: el canal no se guarda en el fragmento (el experto no cita fuentes).
+  return store(chunkText(source.content).map((text) => ({ sourceId: source.id, noteId: null, text: `${source.title}: ${text}` })));
 }
 
 export async function forgetNote(noteId: string) {
