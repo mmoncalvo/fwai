@@ -15,7 +15,7 @@ El código está en inglés: nombres de archivos, variables, tipos, tablas y col
 - `npm start` — producción (`NODE_ENV=production`, sirve `dist/`)
 - `npm run lint` — **solo chequeo de tipos** (`tsc --noEmit`)
 - `npm test` — pruebas de la API (vitest + supertest, SQLite temporal); `npm run test:pg` contra Postgres
-- `npm run db:seed` — **borra la base** y carga los datos de ejemplo (admin, 44 relojes con fotos, fuentes y notas demo, y los canales de Ferlazzo Watches, CRM Jewelers y Ariel Joyería)
+- `npm run db:seed` — carga los datos de ejemplo **solo si la base está vacía** (si tiene datos no toca nada; es seguro en el build de Render). `npm run db:seed -- --force` (o `SEED_FORCE=1`) **borra la base** y la vuelve a cargar (admin, 44 relojes con fotos, fuentes y notas demo, y los canales de Ferlazzo Watches, CRM Jewelers y Ariel Joyería)
 - `npm run sources:sync` — lee los canales activos (vista pública) y procesa las fuentes nuevas con la IA
 
 Correr `npm run lint` y `npm test` antes de cada commit.
@@ -62,7 +62,7 @@ src/api.ts          → Cliente fetch; desempaqueta { success, data } y lanza Ap
 
 ## Cuidado
 
-- No hay migraciones y `sync` no altera tablas de SQLite: después de cambiar un modelo, `npm run db:seed`.
+- No hay migraciones y `sync` no altera tablas de SQLite: después de cambiar un modelo, `npm run db:seed -- --force`.
 - `tsx` (esbuild) no emite metadata de decoradores: pasar siempre un `DataType` explícito a `@Column`.
 - Nunca devolver un valor por accidente desde la flecha de un `useEffect`.
 - `.env` y `database.sqlite` no se suben nunca.

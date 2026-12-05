@@ -13,6 +13,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
   await initDb();
+  const db = config.database;
+  console.log(`[db] ${db.dialect === 'postgres' ? `Postgres en ${new URL(db.url).host}` : `SQLite en ${db.storage}`}`);
 
   if (config.isProduction) {
     const dist = path.join(root, 'dist');

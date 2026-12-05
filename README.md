@@ -42,7 +42,7 @@ Las direcciones se arman con `PUBLIC_URL` (en Render, `RENDER_EXTERNAL_URL`) o, 
 
 ## Datos de ejemplo
 
-`npm run db:seed` borra la base y carga:
+`npm run db:seed` carga lo siguiente si la base está vacía (si ya tiene datos no hace nada, así que puede quedar en el build de Render sin borrar nada en cada deploy). Para empezar de cero: `npm run db:seed -- --force` (o `SEED_FORCE=1`), que **borra la base** antes de cargar.
 
 - Admin `admin@demo.uy` / `demo12345` (el registro queda cerrado después de la primera cuenta).
 - 44 relojes (`server/data/seed/watches.json`) con 79 fotos en `data/images/watches/`. Las fotos son de Wikimedia Commons con licencia libre, revisadas una por una; autor y licencia en `server/data/seed/image-credits.json` y en la ficha de cada reloj. Para regenerarlas: `scripts/commons-candidates.ts`, `scripts/contact-sheet.ts` (revisión visual) y `scripts/commons-pick.ts` con `image-picks.json`.
@@ -78,7 +78,7 @@ test/                     API y experto demo (vitest + supertest, SQLite tempora
 | `npm start` | Producción: sirve `dist/` (necesita `DATABASE_URL` y `JWT_SECRET`) |
 | `npm run lint` | Chequeo de tipos |
 | `npm test` | Pruebas (sin IA: usan el experto demo) |
-| `npm run db:seed` | **Borra la base** y carga los datos de ejemplo |
+| `npm run db:seed` | Carga los datos de ejemplo si la base está vacía (`-- --force` la **borra** antes) |
 | `npm run sources:sync` | Lee los canales activos y procesa lo nuevo |
 | `npm run knowledge:digest` | Regenera el criterio aprendido de las fuentes |
 | `npm run chat:try -- salida.md` | Hace preguntas de prueba al experto con la IA real y guarda las respuestas |
@@ -88,4 +88,4 @@ test/                     API y experto demo (vitest + supertest, SQLite tempora
 
 Transformers.js usa `@xenova/transformers` (v2) porque el runtime ONNX de la v3 no carga en macOS 13; en el servidor Linux no hay diferencia.
 
-SQLite en `./database.sqlite` en desarrollo (se crea sola) y Postgres con `DATABASE_URL` en producción. No hay migraciones: si cambia un modelo, `npm run db:seed`.
+SQLite en `./database.sqlite` en desarrollo (se crea sola) y Postgres con `DATABASE_URL` en producción. No hay migraciones: si cambia un modelo, `npm run db:seed -- --force` en desarrollo. En producción, si `DATABASE_URL` está definida pero no es una URL de Postgres, la app no arranca (antes caía en silencio a SQLite, que en Render se pierde en cada deploy).

@@ -9,7 +9,7 @@ import type { ChatStreamEvent } from '../shared/chat.js';
 import { app, auth, request } from './helpers.js';
 
 beforeAll(async () => {
-  await seed();
+  await seed({ force: true });
 });
 afterAll(async () => {
   await sequelize.close();

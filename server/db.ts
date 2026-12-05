@@ -18,7 +18,7 @@ export const sequelize =
 /**
  * Crea las tablas que faltan. En Postgres además ajusta columnas (alter); en
  * SQLite no, porque alter recrea tablas y rompe claves foráneas: si cambia un
- * modelo se resetea la base con `npm run db:seed` (la SQLite se crea sola).
+ * modelo se resetea la base con `npm run db:seed -- --force` (la SQLite se crea sola).
  */
 export async function initDb(opts: { reset?: boolean } = {}) {
   await sequelize.authenticate();
