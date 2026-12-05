@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import morgan from 'morgan';
 import { config } from './config.js';
 import { apiRoutes } from './routes/index.js';
 import { ogRoutes, pageRoutes, type IndexHtml } from './routes/pages.js';
@@ -11,6 +12,8 @@ import { errorHandler, notFound } from './middleware/errorHandler.js';
  */
 export function createApp(opts: { indexHtml?: IndexHtml } = {}) {
   const app = express();
+  app.disable('x-powered-by');
+  if (!config.isProduction && !config.isTest) app.use(morgan('dev'));
   // La web se sirve desde el mismo origen; CORS es para clientes de otros orígenes (CORS_ORIGINS).
   app.use('/api', cors({ origin: config.isProduction ? config.corsOrigins : true }));
   app.use(express.json({ limit: '1mb' }));
