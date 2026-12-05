@@ -232,7 +232,8 @@ export function guardText(text: string, ctx: { names: SourceNames; shingles: Set
           flags.add('internal_marker');
           return '';
         }
-        if (UUID.test(line) || JSON_DEBRIS.test(line)) {
+        // Ids crudos, restos de JSON o un identificador suelto tipo snake_case ("narod_watch").
+        if (UUID.test(line) || JSON_DEBRIS.test(line) || /^\s*[a-z]+(_[a-z0-9]+)+\s*$/i.test(line)) {
           flags.add('debris');
           return '';
         }

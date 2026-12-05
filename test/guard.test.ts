@@ -117,6 +117,7 @@ describe('salida: lo que ve la persona', () => {
     const g = guardText('Mirá estas opciones 櫛ุม\nuniqueItems: [1d8c3aea-2c5c-426c-8991-f1de9f71365d]\n\n¿Cuál te gusta?', ctx);
     expect(g.text).toBe('Mirá estas opciones\n\n¿Cuál te gusta?');
     expect(g.flags).toEqual(['debris']);
+    expect(guardText('Here are two options:\n\n narod_watch\n narod_watch\n\nWhich one?', ctx).text).toBe('Here are two options:\n\nWhich one?');
   });
 
   it('si copia las instrucciones, reemplaza la respuesta entera', () => {
