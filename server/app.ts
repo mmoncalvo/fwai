@@ -15,7 +15,8 @@ export function createApp(opts: { indexHtml?: IndexHtml } = {}) {
   wireLiveEvents();
   const app = express();
   app.disable('x-powered-by');
-  if (!config.isProduction && !config.isTest) app.use(morgan('dev'));
+  // if (!config.isProduction && !config.isTest) app.use(morgan('dev'));
+  app.use(morgan('dev'));
   // La web se sirve desde el mismo origen; CORS es para clientes de otros orígenes (CORS_ORIGINS).
   app.use('/api', cors({ origin: config.isProduction ? config.corsOrigins : true }));
   app.use(express.json({ limit: '1mb' }));
