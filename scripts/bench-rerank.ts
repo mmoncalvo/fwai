@@ -8,7 +8,7 @@ import { rerank } from '../server/services/rerank.js';
 const mb = () => Math.round(process.memoryUsage().rss / 1048576);
 const queries = ['¿Qué calibre tiene el Omega Speedmaster Professional?', '¿Qué referencia es el Submariner Date actual?', 'Reloj de vestir fino para un regalo', '¿Cómo detecto un Daytona falso?', 'diferencia entre Seamaster y Submariner'];
 await initDb();
-console.log(`Reranker ${config.rerank.enabled ? config.rerank.model : 'APAGADO (usá RERANK=on)'} · RSS inicial ${mb()} MB`);
+console.log(`Reranker ${config.rerank.enabled ? `${config.rerank.mode} ${config.rerank.model}` : 'APAGADO (usá RERANK=gemini o local)'} · RSS inicial ${mb()} MB`);
 await recall('calentamiento de vectores', 4);
 console.log(`Tras cargar embeddings: ${mb()} MB`);
 for (const q of queries) {

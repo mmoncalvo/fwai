@@ -60,6 +60,8 @@ function syncMinutes() {
   return 30;
 }
 
+const rerankMode = (isTest ? 'off' : ['gemini', 'local'].includes(process.env.RERANK?.trim() ?? '') ? process.env.RERANK!.trim() : process.env.RERANK?.trim() === 'on' ? 'gemini' : 'off') as 'off' | 'gemini' | 'local';
+
 export const config = {
   isProduction,
   isTest,
@@ -92,16 +94,20 @@ export const config = {
     model: process.env.EMBEDDINGS_MODEL?.trim() || 'Xenova/multilingual-e5-small',
   },
   /**
-   * Reranker (opcional): cross-encoder local que reordena los candidatos de la búsqueda y deja los mejores.
-   * RERANK=on lo enciende (apagado por defecto: suma RAM y 100-300 ms por búsqueda).
+   * Reranker (opcional): segundo paso que reordena los candidatos de la búsqueda y deja los mejores.
+   * RERANK=gemini (o on) le pide a Gemini que ordene (una llamada liviana, sirve en Render gratis);
+   * RERANK=local usa un cross-encoder en esta máquina (suma cientos de MB de RAM); off lo apaga.
    */
   rerank: {
-    enabled: !isTest && process.env.RERANK?.trim() === 'on',
+    mode: rerankMode,
+    enabled: rerankMode !== 'off',
     model: process.env.RERANK_MODEL?.trim() || 'Xenova/bge-reranker-base',
     /** Cuántos candidatos se reordenan antes de quedarse con los mejores. */
     candidates: Math.max(1, Number(process.env.RERANK_CANDIDATES) || 30),
     maxTokens: Math.max(64, Number(process.env.RERANK_MAX_TOKENS) || 256),
     maxChars: 1200,
+    /** Largo de cada candidato que ve Gemini (cuida tokens y cupo). */
+    geminiChars: 350,
   },
   /** Ollama (opcional, 100 % local): servidor y modelo para LLM_PROVIDER=ollama. */
   ollamaHost: process.env.OLLAMA_HOST?.trim() || 'http://127.0.0.1:11434',
