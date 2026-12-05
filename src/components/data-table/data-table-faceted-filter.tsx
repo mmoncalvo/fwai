@@ -10,32 +10,32 @@ import { cn } from '@/lib/utils'
 import type { FilterOption } from './types'
 
 /**
- * Filtro desplegable con casillas (varios valores). Los conteos vienen del servidor (`counts`)
- * o, en tablas que filtran en el navegador, de las filas cargadas.
+ * Filtro desplegable con casillas (varios valores), suelto: sirve fuera de una tabla (por ejemplo
+ * sobre tarjetas). `counts` dice cuántos hay de cada opción.
  */
-export function DataTableFacetedFilter<TData, TValue>({
-  column,
+export function FacetedFilter({
   title,
   options,
+  value,
+  onChange,
   counts,
 }: {
-  column?: Column<TData, TValue>
   title: string
   options: FilterOption[]
-  counts?: Record<string, number>
+  value: string[]
+  onChange: (value: string[]) => void
+  counts?: Record<string, number> | ((value: string) => number)
 }) {
   const [search, setSearch] = useState('')
-  if (!column) return null
-  const selected = new Set((column.getFilterValue() as string[] | undefined) ?? [])
-  const local = counts ? null : column.getFacetedUniqueValues()
-  const countOf = (v: string): number => (counts ? (counts[v] ?? 0) : (local?.get(v) ?? 0))
+  const selected = new Set(value)
+  const countOf = (v: string): number | undefined => (typeof counts === 'function' ? counts(v) : counts ? (counts[v] ?? 0) : undefined)
   const visible = options.filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()))
 
   function toggle(value: string) {
     const next = new Set(selected)
     if (next.has(value)) next.delete(value)
     else next.add(value)
-    column?.setFilterValue(next.size ? [...next] : undefined)
+    onChange([...next])
   }
 
   return (
@@ -91,7 +91,7 @@ export function DataTableFacetedFilter<TData, TValue>({
                   <Checkbox checked={checked} onCheckedChange={() => toggle(o.value)} />
                   {o.icon}
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{count}</span>
+                  {count !== undefined && <span className="font-mono text-xs text-muted-foreground tabular-nums">{count}</span>}
                 </label>
               )
             })
@@ -103,7 +103,7 @@ export function DataTableFacetedFilter<TData, TValue>({
           <div className="border-t p-1">
             <button
               type="button"
-              onClick={() => column.setFilterValue(undefined)}
+              onClick={() => onChange([])}
               className={cn('w-full rounded-sm px-2 py-1.5 text-center text-sm hover:bg-accent hover:text-accent-foreground')}
             >
               Limpiar filtro
@@ -112,5 +112,33 @@ export function DataTableFacetedFilter<TData, TValue>({
         )}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * Filtro con casillas atado a una columna de la tabla. Los conteos vienen del servidor (`counts`)
+ * o, en tablas que filtran en el navegador, de las filas cargadas.
+ */
+export function DataTableFacetedFilter<TData, TValue>({
+  column,
+  title,
+  options,
+  counts,
+}: {
+  column?: Column<TData, TValue>
+  title: string
+  options: FilterOption[]
+  counts?: Record<string, number>
+}) {
+  if (!column) return null
+  const local = counts ? null : column.getFacetedUniqueValues()
+  return (
+    <FacetedFilter
+      title={title}
+      options={options}
+      value={(column.getFilterValue() as string[] | undefined) ?? []}
+      onChange={(v) => column.setFilterValue(v.length ? v : undefined)}
+      counts={counts ?? ((v) => local?.get(v) ?? 0)}
+    />
   )
 }

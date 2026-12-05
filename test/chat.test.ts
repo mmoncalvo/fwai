@@ -255,6 +255,30 @@ describe('admin', () => {
     expect(convs.body.data.items[0]).toHaveProperty('messageCount');
   });
 
+  it('filtra las notas por tema, marca y canal, con conteos', async () => {
+    const get = (qs: string) => request(app).get(`/api/admin/notes?${qs}`).set(auth(token));
+    const all = await get('limit=5');
+    const { facets, total } = all.body.data;
+    expect(Object.values(facets.topic as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(total);
+    const [topic] = Object.keys(facets.topic);
+    const byTopic = await get(`limit=100&topic=${topic}`);
+    expect(byTopic.body.data.total).toBe(facets.topic[topic]);
+    for (const n of byTopic.body.data.items) expect(n.topic).toBe(topic);
+    const [brand] = Object.keys(facets.brand);
+    const byBrand = await get(`limit=2&brand=${encodeURIComponent(brand)}`);
+    expect(byBrand.body.data.total).toBe(facets.brand[brand]);
+    for (const n of byBrand.body.data.items) expect(n.brands).toContain(brand);
+    if (byBrand.body.data.nextCursor) {
+      const more = await get(`limit=2&brand=${encodeURIComponent(brand)}&cursor=${byBrand.body.data.nextCursor}`);
+      expect(more.body.data.items[0].id).not.toBe(byBrand.body.data.items[0].id);
+    }
+    await request(app).post('/api/admin/notes').set(auth(token)).send({ topic: 'care', title: 'Nota a mano', content: 'Contenido cargado a mano para el filtro.' });
+    const manual = await get('channel=manual&limit=100');
+    expect(manual.body.data.items.map((n: { title: string }) => n.title)).toContain('Nota a mano');
+    for (const n of manual.body.data.items) expect(n.sourceId).toBeNull();
+    expect((await get('topic=nada')).status).toBe(400);
+  });
+
   it('rechaza cursores y límites inválidos', async () => {
     expect((await request(app).get('/api/admin/notes?cursor=basura').set(auth(token))).status).toBe(400);
     expect((await request(app).get('/api/admin/notes?limit=1000').set(auth(token))).status).toBe(400);

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import type { Facets } from '@shared/types'
 import { toast } from 'sonner'
 import { NOTE_TOPIC_LABELS, NOTE_TOPICS, noteSchema, type KnowledgeNoteDTO, type NoteTopic } from '@shared/knowledge'
 import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
 import { useBreadcrumb } from '@/components/layout/AdminBreadcrumb'
 import ErrorAlert from '@/components/ErrorAlert'
+import { FacetedFilter } from '@/components/data-table'
 import LoadingRows from '@/components/LoadingRows'
 import LoadMore from '@/components/LoadMore'
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +34,8 @@ interface MemoryHit {
 
 type Draft = { id?: string; topic: NoteTopic; title: string; content: string; brands: string; tags: string }
 const EMPTY: Draft = { topic: 'buying_criteria', title: '', content: '', brands: '', tags: '' }
+const MANUAL = 'manual'
+const sortedKeys = (counts?: Record<string, number>) => Object.keys(counts ?? {}).sort((a, b) => a.localeCompare(b, 'es'))
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 
 export default function Knowledge() {
@@ -44,10 +48,39 @@ export default function Knowledge() {
     const t = setTimeout(() => setQuery(q.trim()), 300)
     return () => clearTimeout(t)
   }, [q])
-  const notes = usePaged<KnowledgeNoteDTO>(`/admin/notes${sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : ''}`)
+  // Filtros con casillas (los resuelve el servidor, con conteos de cada opción)
+  const [topics, setTopics] = useState<string[]>([])
+  const [brands, setBrands] = useState<string[]>([])
+  const [channels, setChannels] = useState<string[]>([])
+  const filterParams = new URLSearchParams()
+  if (sourceId) filterParams.set('sourceId', sourceId)
+  if (topics.length) filterParams.set('topic', topics.join(','))
+  if (brands.length) filterParams.set('brand', brands.join(','))
+  if (channels.length) filterParams.set('channel', channels.join(','))
+  const notes = usePaged<KnowledgeNoteDTO, { facets?: Facets }>(`/admin/notes${filterParams.toString() ? `?${filterParams}` : ''}`)
   const { items: data, error, loading, reload } = notes
+  // Las facetas no cambian al filtrar: se guardan para que las opciones no parpadeen mientras carga
+  const [facets, setFacets] = useState<Facets | null>(null)
+  const nextFacets = notes.extra?.facets
+  useEffect(() => {
+    if (nextFacets) setFacets(nextFacets)
+  }, [nextFacets])
+  const filtered = topics.length + brands.length + channels.length > 0
+  const clearFilters = () => {
+    setTopics([])
+    setBrands([])
+    setChannels([])
+  }
+  const topicOptions = useMemo(() => NOTE_TOPICS.map((t) => ({ value: t, label: NOTE_TOPIC_LABELS[t] })), [])
+  const brandOptions = useMemo(() => sortedKeys(facets?.brand).map((b) => ({ value: b, label: b })), [facets?.brand])
+  const channelOptions = useMemo(
+    () => [...(facets?.channel?.[MANUAL] ? [{ value: MANUAL, label: 'Carga manual' }] : []), ...sortedKeys(facets?.channel).filter((c) => c !== MANUAL).map((c) => ({ value: c, label: c }))],
+    [facets?.channel],
+  )
   // Con texto se prueba la memoria tal como la consulta el experto (significado + palabras)
   const memory = useApi<MemoryHit[]>(query.length >= 2 ? `/admin/memory/search?q=${encodeURIComponent(query)}` : null)
+  // Al buscar, los filtros de tema y marca también achican lo que encontraría el experto
+  const hits = memory.data?.filter((h) => (!topics.length || (!!h.topic && topics.includes(h.topic))) && (!brands.length || !!h.brands?.some((b) => brands.includes(b))))
   useBreadcrumb(sourceId ? [{ label: 'Fuentes y canales', to: '/admin/sources' }, { label: data?.[0]?.sourceTitle ?? 'Fuente' }, { label: 'Notas' }] : null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [draftError, setDraftError] = useState<string | null>(null)
@@ -88,9 +121,19 @@ export default function Knowledge() {
           </Button>
         }
       />
-      <div className="relative max-w-md">
-        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Probá como busca el experto: 'precio gmt', 'falsificación'…" className="pl-9" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full md:w-96">
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Probá como busca el experto: 'precio gmt', 'falsificación'…" className="pl-9" />
+        </div>
+        <FacetedFilter title="Tema" options={topicOptions} value={topics} onChange={setTopics} counts={facets?.topic ?? {}} />
+        <FacetedFilter title="Marca" options={brandOptions} value={brands} onChange={setBrands} counts={facets?.brand ?? {}} />
+        {!sourceId && <FacetedFilter title="Canal" options={channelOptions} value={channels} onChange={setChannels} counts={facets?.channel ?? {}} />}
+        {filtered && (
+          <Button variant="ghost" size="sm" className="h-9" onClick={clearFilters}>
+            Limpiar <X className="size-4" />
+          </Button>
+        )}
       </div>
       {query.length >= 2 && (
         <section className="space-y-3">
@@ -98,11 +141,11 @@ export default function Knowledge() {
           {memory.error && <ErrorAlert message={memory.error} />}
           {memory.loading ? (
             <LoadingRows rows={4} />
-          ) : !memory.data?.length ? (
+          ) : !hits?.length ? (
             <p className="text-sm text-muted-foreground">Nada en la memoria para esa búsqueda.</p>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {memory.data.map((h, i) => (
+              {hits.map((h, i) => (
                 <Card key={i} className="gap-2 py-4">
                   <CardContent className="space-y-1.5 text-sm">
                     <div className="flex items-center gap-2">
@@ -122,7 +165,7 @@ export default function Knowledge() {
       {query.length >= 2 ? null : loading ? (
         <LoadingRows rows={6} />
       ) : !data?.length ? (
-        <p className="text-sm text-muted-foreground">No hay notas.</p>
+        <p className="text-sm text-muted-foreground">{filtered ? 'No hay notas que coincidan con los filtros.' : 'No hay notas.'}</p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.map((n) => (

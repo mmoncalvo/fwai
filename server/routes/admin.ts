@@ -7,7 +7,7 @@ import { HttpError } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { ok } from '../services/response.js';
 import { SEGMENTS, segmentForPrice, WATCH_STATUSES, watchSchema, type WatchImage } from '../../shared/watches.js';
-import { channelSchema, noteSchema, SOURCE_KINDS, SOURCE_STATUSES, sourceSchema, type ChannelDTO } from '../../shared/knowledge.js';
+import { channelSchema, NOTE_TOPICS, noteSchema, SOURCE_KINDS, SOURCE_STATUSES, sourceSchema, type ChannelDTO } from '../../shared/knowledge.js';
 import { toWatchDTO, uniqueSlug } from '../services/watches.js';
 import { imageUpload, removeUploadedImage, saveWatchImage, saveWatchImageFromUrl } from '../services/upload.js';
 import { noteCounts, searchNotes, toNoteDTO, toSourceDTO } from '../services/knowledge.js';
@@ -345,19 +345,54 @@ adminRoutes.post('/channels/sync', async (_req, res) => {
 });
 
 // -------------------------------------------------------------- conocimiento
+/** Valor del filtro "Canal" de una nota: el canal de su fuente o "manual" si se cargó a mano. */
+const MANUAL_NOTES = 'manual';
+const noteChannel = (n: KnowledgeNote) => (n.sourceId ? (n.source?.channel ?? 'Sin canal') : MANUAL_NOTES);
+
+/**
+ * Notas paginadas con cursor ("Ver más"), las más nuevas primero. ?q busca por palabras, ?sourceId las de
+ * una fuente y los filtros ?topic, ?brand y ?channel (varios valores separados por coma) achican la lista.
+ * `facets` cuenta cada tema, marca y canal dentro de la fuente elegida (o de todas).
+ */
 adminRoutes.get('/notes', async (req, res) => {
   const page = pageParams(req.query);
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const sourceId = typeof req.query.sourceId === 'string' ? req.query.sourceId : null;
-  if (q) return ok(res, pageOf((await searchNotes(q, Infinity)).map(toNoteDTO), page));
+  const topic = listFilter(req.query, 'topic', NOTE_TOPICS);
+  const brand = listFilter(req.query, 'brand');
+  const channel = listFilter(req.query, 'channel');
   const bySource = sourceId ? { sourceId } : {};
+  // Solo los campos de los filtros: alcanza para contar y para saber qué notas pasan
+  const scope = await KnowledgeNote.findAll({
+    where: bySource,
+    attributes: ['id', 'topic', 'brands', 'sourceId', 'createdAt'],
+    include: [{ model: Source, attributes: ['channel'] }],
+    order: newestFirst('createdAt'),
+  });
+  const brands: Record<string, number> = {};
+  for (const n of scope) for (const b of new Set(n.brands ?? [])) brands[b] = (brands[b] ?? 0) + 1;
+  const facets = { topic: countBy(scope, (n) => n.topic), brand: brands, channel: countBy(scope, noteChannel) };
+  const passes = (n: KnowledgeNote) =>
+    (!topic.length || topic.includes(n.topic)) && (!brand.length || (n.brands ?? []).some((b) => brand.includes(b))) && (!channel.length || channel.includes(noteChannel(n)));
+  if (q) {
+    const hits = (await searchNotes(q, Infinity)).filter((n) => (!sourceId || n.sourceId === sourceId) && passes(n));
+    return ok(res, { ...pageOf(hits.map(toNoteDTO), page), facets });
+  }
+  if (topic.length || brand.length || channel.length) {
+    const ids = scope.filter(passes).map((n) => n.id);
+    const shown = pageOf(ids, page);
+    const rows = await KnowledgeNote.findAll({ where: { id: shown.items }, include: [{ model: Source, attributes: ['title'] }] });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = shown.items.flatMap((id) => (byId.has(id) ? [toNoteDTO(byId.get(id)!)] : []));
+    return ok(res, { ...shown, items, facets });
+  }
   const rows = await KnowledgeNote.findAll({
     where: { [Op.and]: [bySource, afterWhere('createdAt', page.after)] },
     include: [{ model: Source, attributes: ['title'] }],
     order: newestFirst('createdAt'),
     limit: page.limit + 1,
   });
-  ok(res, toKeysetPage(rows, page, await KnowledgeNote.count({ where: bySource }), 'createdAt', toNoteDTO));
+  ok(res, { ...toKeysetPage(rows, page, scope.length, 'createdAt', toNoteDTO), facets });
 });
 
 adminRoutes.post('/notes', async (req, res) => {
