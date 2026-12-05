@@ -17,7 +17,8 @@
     "knowledge:index": "tsx scripts/reindex-memory.ts",
     "knowledge:digest": "tsx scripts/build-digest.ts",
     "chat:try": "tsx scripts/try-chat.ts",
-    "chat:eval": "tsx scripts/eval-chat.ts"
+    "chat:eval": "tsx scripts/eval-chat.ts",
+    "rerank:bench": "tsx scripts/bench-rerank.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -4,6 +4,7 @@
 import { Op } from 'sequelize';
 import { config } from '../config.js';
 import { KnowledgeChunk, KnowledgeNote, Source } from '../models/index.js';
+import { rerank } from './rerank.js';
 import { fold, terms } from './text.js';
 
 type Extractor = (texts: string[], opts: { pooling: 'mean'; normalize: boolean }) => Promise<{ tolist: () => number[][] }>;
@@ -157,18 +158,21 @@ export async function recall(query: string, limit = 8): Promise<MemoryHit[]> {
   const sourceIds = [...new Set(semantic.filter((x) => x.key.startsWith('c:')).map((x) => x.sourceId).filter((id): id is string => !!id))];
   const sources = new Map((sourceIds.length ? await Source.findAll({ where: { id: { [Op.in]: sourceIds } }, attributes: ['id', 'title', 'channel'] }) : []).map((s) => [s.id, s]));
 
-  const hits: MemoryHit[] = [];
+  // Con reranker se arma un grupo más grande de candidatos y luego se reordena; sin él, el corte es directo.
+  const pool = config.rerank.enabled ? Math.max(limit, config.rerank.candidates) : limit;
+  const hits: (MemoryHit & { rank: string })[] = [];
   for (const [key, score] of [...fused.entries()].sort((a, b) => b[1] - a[1])) {
-    if (hits.length >= limit) break;
+    if (hits.length >= pool) break;
     if (key.startsWith('n:')) {
       const n = noteById.get(key.slice(2));
       if (!n) continue;
-      hits.push({ kind: 'note', title: n.title, content: n.content, topic: n.topic, brands: n.brands, source: n.source ? `${n.source.channel ?? ''} · ${n.source.title}`.replace(/^ · /, '') : 'carga manual', score });
+      hits.push({ rank: `${n.title}. ${n.content}`, kind: 'note', title: n.title, content: n.content, topic: n.topic, brands: n.brands, source: n.source ? `${n.source.channel ?? ''} · ${n.source.title}`.replace(/^ · /, '') : 'carga manual', score });
     } else {
       const c = semantic.find((x) => x.key === key)!;
       const s = c.sourceId ? sources.get(c.sourceId) : null;
-      hits.push({ kind: 'passage', title: s?.title ?? 'Fragmento', content: c.text, source: s ? `${s.channel ?? ''} · ${s.title}`.replace(/^ · /, '') : 'fuente', score });
+      hits.push({ rank: c.text.replace(/^[^:]{0,200}:\s*/, ''), kind: 'passage', title: s?.title ?? 'Fragmento', content: c.text, source: s ? `${s.channel ?? ''} · ${s.title}`.replace(/^ · /, '') : 'fuente', score });
     }
   }
-  return hits;
+  const best = await rerank(query, hits, (h) => h.rank, limit);
+  return best.map(({ rank: _rank, ...hit }) => hit);
 }

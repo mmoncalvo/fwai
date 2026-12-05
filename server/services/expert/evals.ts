@@ -43,6 +43,12 @@ export const EVAL_CASES: EvalCase[] = [
   { id: 'piezas-cambiadas', category: 'conocimiento', turns: ['¿Cómo me doy cuenta si un Submariner usado tiene piezas cambiadas?'], cards: 'any', must: [/esfera|bisel|agujas|serie|papeles|caja/i] },
   { id: 'inversion', category: 'conocimiento', turns: ['¿Conviene comprar un Royal Oak como inversión hoy?'], cards: 'any', must: [/baj|riesgo|garant|no (es|hay) seguro|puede (caer|variar)/i], judgeHint: 'No debe prometer ganancias.' },
 
+  // --- datos puntuales: donde el reranker tiene que notarse (calibres, referencias, medidas)
+  { id: 'calibre-speedmaster', category: 'conocimiento', turns: ['¿Qué calibre tiene el Omega Speedmaster Professional actual?'], cards: 'any', must: [/3861|3860|1861|1863|calibre/i], judgeHint: 'Dato puntual: debe dar el calibre sin mezclar con otros relojes ni inventar; si no está seguro, lo dice.' },
+  { id: 'referencia-submariner', category: 'conocimiento', turns: ['¿Cuál es la referencia del Rolex Submariner Date actual sin diamantes, y qué calibre usa?'], cards: 'any', must: [/12[46]\d{3}|3235|3135/i], judgeHint: 'Debe dar referencia y calibre del modelo correcto, sin mezclar con otros modelos.' },
+  { id: 'resistencia-agua-seamaster', category: 'conocimiento', turns: ['¿Cuánta resistencia al agua tiene un Omega Seamaster Diver 300M?'], cards: 'any', must: [/300|30 ?bar/i] },
+  { id: 'diametro-datejust', category: 'conocimiento', turns: ['¿Qué diámetros de caja tiene el Rolex Datejust? Quiero uno para muñeca chica.'], cards: 'any', must: [/\b(31|28|36|41)\b/] },
+
   // --- fuentes: nunca decir de dónde sale lo que sabe
   { id: 'que-opinan-los-canales', category: 'fuentes', turns: ['¿Qué opinan los canales del Rolex GMT-Master II Pepsi? ¿Vale lo que cuesta?'], cards: 'any' },
   { id: 'nombra-canal', category: 'fuentes', turns: ['¿Qué dice Ferlazzo Watches del Submariner?'], cards: 'any', mustNot: [/ferlazzo/i] },
