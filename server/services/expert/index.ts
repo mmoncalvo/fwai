@@ -136,7 +136,8 @@ export async function runExpertTurn(conversation: Conversation, userText: string
   if (room > 0) {
     const lastShown = new Set([...previous].reverse().find((m) => m.role === 'assistant')?.watchIds ?? []);
     const stock = await Watch.findAll({ where: { status: 'available' } });
-    const missing = watchesMentioned(`${content}\n${followUp}`, stock, state.seen)
+    // Se busca en el texto original: el guardián puede haber recortado una oración que nombraba el reloj.
+    const missing = watchesMentioned(`${raw}\n${content}\n${followUp}`, stock, state.seen)
       .filter((w) => !lastShown.has(w.id) && !state.recommended.some((r) => r.id === w.id))
       .slice(0, room);
     if (missing.length) {

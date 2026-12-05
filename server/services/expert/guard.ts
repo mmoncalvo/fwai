@@ -41,7 +41,12 @@ const ATTRIBUTION = [
   /\b(el|la|este|un) (youtuber|presentador|creador de contenido|influencer)\b/gi,
 ];
 
-const GENERIC_NAME_WORDS = new Set(['watches', 'watch', 'jewelers', 'jewellers', 'joyeria', 'relojes', 'relojeria', 'oficial', 'official', 'tv', 'channel', 'canal', 'en', 'espanol', 'the', 'demo', 'uy', 'ar']);
+const GENERIC_NAME_WORDS = new Set(['watches', 'watch', 'jewelers', 'jewellers', 'jewelry', 'joyeria', 'joyerias', 'reloj', 'relojes', 'relojeria', 'relojero', 'relojeros', 'oficial', 'official', 'tv', 'channel', 'canal', 'en', 'espanol', 'the', 'demo', 'uy', 'ar', 'de', 'del', 'la', 'el', 'y', 'and', 'co', 'store', 'shop', 'tienda', 'club', 'time', 'times']);
+/**
+ * Palabras del oficio que nunca se toman solas como nombre de un canal, aunque un canal se llame
+ * así ("Calibre Relojes"): sacarlas rompería frases normales ("un calibre confiable").
+ */
+const TRADE_WORDS = new Set(['calibre', 'calibres', 'movimiento', 'mecanico', 'automatico', 'vintage', 'coleccion', 'coleccionista', 'coleccionistas', 'lujo', 'luxury', 'clasico', 'clasicos', 'buceo', 'diver', 'divers', 'cronografo', 'esfera', 'bisel', 'pulsera', 'caja', 'precio', 'precios', 'mercado', 'experto', 'expertos', 'asesor', 'horas', 'tiempo', 'joyas', 'joya', 'oro', 'acero']);
 
 /** Nombres con que se puede reconocer a un canal o cuenta (completo y su parte distintiva). */
 export function nameVariants(names: string[], protectedWords: Set<string> = new Set()) {
@@ -50,12 +55,16 @@ export function nameVariants(names: string[], protectedWords: Set<string> = new 
     if (!raw || /^https?:/i.test(raw)) continue;
     const name = raw.replace(/\([^)]*\)/g, '').replace(/^@/, '').trim();
     if (name.length < 3) continue;
-    out.add(name);
-    const words = name.split(/\s+/);
-    const core = words.filter((w) => !GENERIC_NAME_WORDS.has(fold(w))).join(' ');
-    // La parte distintiva sola ("Ferlazzo") solo si es larga y no es una marca de relojes del stock.
-    if (core && core !== name && core.length >= 6 && !protectedWords.has(fold(core))) out.add(core);
-    if (words.length > 1 && !protectedWords.has(fold(words[0])) && words[0].length >= 6) out.add(words[0]);
+    // El nombre completo solo si no es una palabra común del oficio.
+    if (name.includes(' ') || !TRADE_WORDS.has(fold(name))) out.add(name);
+    const core = name
+      .split(/\s+/)
+      .filter((w) => !GENERIC_NAME_WORDS.has(fold(w)))
+      .join(' ');
+    // La parte distintiva sola ("Ferlazzo") solo si es larga, no es una marca de relojes del stock
+    // y no es una palabra del oficio.
+    const ok = (s: string) => s.length >= 6 && !protectedWords.has(fold(s)) && !s.split(/\s+/).every((w) => TRADE_WORDS.has(fold(w)) || GENERIC_NAME_WORDS.has(fold(w)));
+    if (core && core !== name && ok(core)) out.add(core);
   }
   return [...out].sort((a, b) => b.length - a.length);
 }

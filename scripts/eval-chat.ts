@@ -10,7 +10,7 @@ import { ChatMessage, Conversation, KnowledgeNote } from '../server/models/index
 import { currentEngine, runExpertTurn } from '../server/services/expert/index.js';
 import { checkReply, EVAL_CASES, JUDGE_SCHEMA, JUDGE_SYSTEM, judgePrompt, type CheckResult, type JudgeScore } from '../server/services/expert/evals.js';
 import { geminiJson } from '../server/services/expert/gemini.js';
-import { forgetSourceNames } from '../server/services/expert/guard.js';
+import { forgetSourceNames, sourceNames } from '../server/services/expert/guard.js';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -56,6 +56,8 @@ for (const [i, c] of cases.entries()) {
       if (t > 0) await sleep(PAUSE_MS);
       last = await runExpertTurn(conversation, message, () => {});
       transcript.push(`Persona: ${message}`, `Asesor: ${last.content}${last.watchIds.length ? `\n[${last.watchIds.length} tarjetas]` : ''}${last.followUp ? `\n${last.followUp}` : ''}`);
+      // Si el guardián corrigió algo, el texto original queda en el informe para ver qué hizo el modelo.
+      if (last.guard.length) transcript.push(`<details><summary>Texto original del modelo (${last.guard.join(', ')})</summary>\n\n${last.raw}\n\n</details>`);
     }
     const results = checkReply(c, { content: last!.content, followUp: last!.followUp, raw: last!.raw, cards: last!.watchIds.length, guard: last!.guard });
     const failed = results.filter((r) => !r.pass);
@@ -95,6 +97,8 @@ const guarded = rows.filter((r) => r.guard.length);
 
 const lines = [
   `# Evals del experto (${engine}, ${new Date().toLocaleString('es-AR')})`,
+  '',
+  `Nombres de canales que el guardián filtra: ${(await sourceNames()).names.join(', ') || 'ninguno'}.`,
   '',
   `**${passed} de ${rows.length} casos aprobados (${Math.round(rate * 100)}%).** Mínimo pedido: ${Math.round(minPass * 100)}%.`,
   '',

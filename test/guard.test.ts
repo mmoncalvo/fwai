@@ -72,6 +72,15 @@ describe('entrada: lo aprendido de las fuentes', () => {
     expect(nameVariants(['Rolex Oficial', 'Ferlazzo Watches'], new Set(['rolex']))).toEqual(['Ferlazzo Watches', 'Rolex Oficial', 'Ferlazzo']);
   });
 
+  it('no toma palabras del oficio como nombres de canales', () => {
+    const v = nameVariants(['Relojes Calibre', 'Movimiento Relojero', 'Calibre', 'Relojes y Tiempo TV', 'Bóveda Relojera (demo)']);
+    expect(v).not.toEqual(expect.arrayContaining(['Calibre']));
+    expect(v.map((x) => x.toLowerCase())).not.toContain('relojes');
+    expect(v.map((x) => x.toLowerCase())).not.toContain('movimiento');
+    const g = guardText('Para todos los días, lo ideal es un calibre confiable y relojes de buceo, como el calibre 4130.', { names: names(v), shingles: new Set() });
+    expect(g).toEqual({ text: 'Para todos los días, lo ideal es un calibre confiable y relojes de buceo, como el calibre 4130.', flags: [] });
+  });
+
   it('la memoria que viaja con el mensaje no nombra canales', async () => {
     const source = await Source.findOne();
     await KnowledgeNote.create({ sourceId: source!.id, topic: 'market', title: 'Pepsi en el mercado', content: 'Según el canal Ferlazzo Watches, el GMT Master Pepsi tiene mucha demanda.', brands: ['Rolex'], tags: ['gmt'] });
