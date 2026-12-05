@@ -21,6 +21,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
 import { usePaged } from '@/hooks/usePaged'
+import { useConfirm } from '@/context/ConfirmContext'
 import { useTitle } from '@/hooks/useTitle'
 
 interface MemoryHit {
@@ -40,6 +41,7 @@ const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 
 export default function Knowledge() {
   useTitle('Conocimiento')
+  const confirm = useConfirm()
   const [params] = useSearchParams()
   const sourceId = params.get('sourceId')
   const [q, setQ] = useState('')
@@ -100,9 +102,15 @@ export default function Knowledge() {
   }
 
   async function remove(n: KnowledgeNoteDTO) {
-    if (!window.confirm(`¿Borrar la nota "${n.title}"?`)) return
-    await api(`/admin/notes/${n.id}`, { method: 'DELETE' })
-    void reload()
+    const ok = await confirm({ title: '¿Borrar esta nota?', description: `"${n.title}" deja de estar en lo que sabe el experto. No se puede deshacer.`, confirmText: 'Borrar nota', destructive: true })
+    if (!ok) return
+    try {
+      await api(`/admin/notes/${n.id}`, { method: 'DELETE' })
+      toast.success('Nota borrada')
+      void reload()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   return (

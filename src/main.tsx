@@ -6,6 +6,7 @@ import { z } from 'zod'
 import './index.css'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
+import { ConfirmProvider } from './context/ConfirmContext'
 import { ThemeProvider } from './context/ThemeContext'
 
 // Mensajes de validación de los formularios en español
@@ -16,10 +17,12 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <Suspense fallback={null}>
-            <App />
-          </Suspense>
-          <Toaster position="top-center" richColors />
+          <ConfirmProvider>
+            <Suspense fallback={null}>
+              <App />
+            </Suspense>
+            <Toaster position="top-center" richColors />
+          </ConfirmProvider>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

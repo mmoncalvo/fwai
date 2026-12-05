@@ -56,6 +56,7 @@ src/api.ts          → Cliente fetch; desempaqueta { success, data } y lanza Ap
 
 - shadcn/ui estilo new-york, base neutral, íconos lucide. Los tokens de color están en `src/index.css` (incluye `success` y `warning`).
 - Tablas del admin: `DataTable` de `src/components/data-table` (shadcn + TanStack Table v8) con `DataTableToolbar` (búsqueda, filtros con casillas, "Limpiar", menú "Columnas"), encabezados que ordenan (`DataTableColumnHeader`) y paginado con filas por página. Listados largos con `useServerTable` (`src/hooks/useDataTable.ts`): manda `?page&limit&sort&dir&q` y un parámetro por filtro (`?status=a,b`), y el servidor responde la página con `total` filtrado y `facets` (conteos de cada filtro); ver `tableQuery`/`listFilter` en `server/services/pagination.ts`. Listados chicos que llegan completos con `useClientTable`. Columnas visibles y filas por página se guardan en `fwai.table.<id>`. Filtros con casillas solo donde la vista lo amerita; si no, búsqueda, orden y paginado.
+- Confirmaciones (borrar, quitar, etc.): nunca `window.confirm`, `alert` ni `prompt`. Usar `useConfirm()` de `src/context/ConfirmContext.tsx` (AlertDialog de shadcn con Cancelar/Confirmar; `destructive: true` para borrar). `test/ui-rules.test.ts` falla si aparece un diálogo nativo en `src/`.
 - Todo lo clickeable muestra la mano: lo resuelve `src/index.css` (`@layer base`). Un `div` con `onClick` necesita `cursor-pointer`, o mejor ser un `button` o `Link`.
 - Tema claro, oscuro o sistema (`ThemeContext`); el script de `index.html` lo aplica antes de pintar.
 

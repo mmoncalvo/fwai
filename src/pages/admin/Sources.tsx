@@ -33,6 +33,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
 import { useClientTable, useServerTable } from '@/hooks/useDataTable'
 import { useLiveResource, useSyncActivity } from '@/hooks/useLiveEvents'
+import { useConfirm } from '@/context/ConfirmContext'
 import { useTitle } from '@/hooks/useTitle'
 
 const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca')
@@ -42,6 +43,7 @@ const BUSY_POLL_MS = 3_000
 const IDLE_POLL_MS = 30_000
 
 function Channels() {
+  const confirm = useConfirm()
   const { data, error, loading, reload, refresh } = useApi<ChannelDTO[]>('/admin/channels')
   // En vivo: la última lectura, el resultado y la cantidad de fuentes cambian solos al sincronizar.
   useLiveResource(refresh, { events: ['channel.changed', 'stats.changed'], enabled: !loading })
@@ -85,9 +87,15 @@ function Channels() {
   }
 
   async function remove(c: ChannelDTO) {
-    if (!window.confirm(`¿Quitar ${c.name ?? c.handle}? Las fuentes ya aprendidas quedan.`)) return
-    await api(`/admin/channels/${c.id}`, { method: 'DELETE' })
-    void reload()
+    const ok = await confirm({ title: `¿Quitar ${c.name ?? c.handle}?`, description: 'Se deja de leer el canal. Las fuentes y notas ya aprendidas quedan.', confirmText: 'Quitar canal', destructive: true })
+    if (!ok) return
+    try {
+      await api(`/admin/channels/${c.id}`, { method: 'DELETE' })
+      toast.success('Canal quitado')
+      void reload()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   const readingId = activity?.reading?.id
@@ -318,6 +326,7 @@ const sourceColumns: ColumnDef<SourceDTO>[] = [
 ]
 
 function SourcesList() {
+  const confirm = useConfirm()
   // Pueden ser miles: el servidor busca, filtra, ordena y pagina
   const list = useServerTable<SourceDTO, { pending: number; activity?: SyncActivity }>({ path: '/admin/sources', columns: sourceColumns, id: 'sources' })
   const { items: data, error, loading, reload } = list
@@ -353,12 +362,14 @@ function SourcesList() {
       return `${r.created} notas aprendidas`
     })
 
-  const remove = (s: SourceDTO) =>
-    window.confirm(`¿Borrar "${s.title}" y sus notas?`) &&
-    run(s.id, async () => {
+  async function remove(s: SourceDTO) {
+    const ok = await confirm({ title: '¿Borrar esta fuente?', description: `Se borran "${s.title}" y las notas que el experto aprendió de ella. No se puede deshacer.`, confirmText: 'Borrar fuente', destructive: true })
+    if (!ok) return
+    await run(s.id, async () => {
       await api(`/admin/sources/${s.id}`, { method: 'DELETE' })
       return 'Fuente borrada'
     })
+  }
 
   async function saveManual() {
     const parsed = sourceSchema.safeParse(manual)

@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useConfirm } from '@/context/ConfirmContext'
 import { useTitle } from '@/hooks/useTitle'
 import { cn } from '@/lib/utils'
 
@@ -60,6 +61,7 @@ export default function WatchEdit() {
   const { id } = useParams()
   const isNew = id === 'new'
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [form, setForm] = useState<typeof EMPTY>(EMPTY)
   const [watch, setWatch] = useState<WatchDTO | null>(null)
   const [loading, setLoading] = useState(!isNew)
@@ -110,10 +112,21 @@ export default function WatchEdit() {
   }
 
   async function remove() {
-    if (!watch || !window.confirm(`¿Borrar ${watch.brand} ${watch.model}? Se borran también sus fotos subidas.`)) return
-    await api(`/admin/watches/${watch.id}`, { method: 'DELETE' })
-    toast.success('Reloj borrado')
-    navigate('/admin/stock')
+    if (!watch) return
+    const ok = await confirm({
+      title: `¿Borrar ${watch.brand} ${watch.model}?`,
+      description: 'Se borran también sus fotos subidas. No se puede deshacer.',
+      confirmText: 'Borrar reloj',
+      destructive: true,
+    })
+    if (!ok) return
+    try {
+      await api(`/admin/watches/${watch.id}`, { method: 'DELETE' })
+      toast.success('Reloj borrado')
+      navigate('/admin/stock')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   async function imagesAction(fn: () => Promise<WatchDTO>, done: string) {
