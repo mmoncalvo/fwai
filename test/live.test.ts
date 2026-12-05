@@ -5,6 +5,15 @@ import { initDb, sequelize } from '../server/db.js';
 import { createEventBus, liveEvents } from '../server/services/events.js';
 import { createSseParser, type SseMessage } from '../src/lib/sse.js';
 import { app, auth, request } from './helpers.js';
+import { Channel } from '../server/models/index.js';
+import { syncChannel } from '../server/services/sync.js';
+
+// La lectura de Instagram queda colgada hasta que la prueba la suelte (sin red).
+let releaseRead: () => void = () => {};
+vi.mock('../server/services/scrape/social.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  socialProfile: () => new Promise((resolve) => (releaseRead = () => resolve({ name: 'Cuenta', items: [], errors: [], note: null }))),
+}));
 
 describe('bus de eventos', () => {
   it('reparte los eventos con id creciente y deja de avisar al desuscribirse', () => {
@@ -101,7 +110,7 @@ describe('GET /api/admin/events', () => {
     };
 
     const snapshot = await waitFor('snapshot');
-    expect(snapshot).toEqual({ activity: { running: false, reading: null, processing: null }, pendingSources: 0, sources: 0 });
+    expect(snapshot).toEqual({ activity: { running: false, all: false, reading: null, processing: null }, pendingSources: 0, sources: 0 });
     expect(liveEvents.listenerCount).toBe(1);
 
     const created = await request(app).post('/api/admin/sources').set(auth(token)).send({ kind: 'youtube', title: 'En vivo', content: 'Texto de prueba suficientemente largo para pasar la validación mínima.' });
@@ -111,5 +120,33 @@ describe('GET /api/admin/events', () => {
 
     ctrl.abort();
     await vi.waitFor(() => expect(liveEvents.listenerCount).toBe(0));
+  });
+
+  it('una vista que se vuelve a montar en medio de una lectura ve que sigue en curso', async () => {
+    const channel = await Channel.create({ platform: 'instagram', handle: '@relojes' });
+    const reading = syncChannel(channel);
+
+    // Una conexión nueva (otra vista, otra pestaña o una reconexión) arranca con la lectura en el snapshot.
+    const ctrl = new AbortController();
+    const res = await fetch(`${base}/api/admin/events`, { headers: auth(token), signal: ctrl.signal });
+    const messages: SseMessage[] = [];
+    const feed = createSseParser((m) => messages.push(m));
+    const reader = res.body!.getReader();
+    while (!messages.some((m) => m.event === 'snapshot')) feed(new TextDecoder().decode((await reader.read()).value));
+    const snapshot = JSON.parse(messages.find((m) => m.event === 'snapshot')!.data);
+    expect(snapshot.activity).toMatchObject({ running: true, all: false, reading: { id: channel.id, name: '@relojes' } });
+    ctrl.abort();
+
+    // Sin conexión en vivo, los listados también lo dicen.
+    const channels = await request(app).get('/api/admin/channels').set(auth(token));
+    expect(channels.body.data.find((c: { id: string }) => c.id === channel.id).reading).toBe(true);
+    const sources = await request(app).get('/api/admin/sources').set(auth(token));
+    expect(sources.body.data.activity.reading).toEqual({ id: channel.id, name: '@relojes' });
+
+    releaseRead();
+    await reading;
+    const after = await request(app).get('/api/admin/channels').set(auth(token));
+    expect(after.body.data.find((c: { id: string }) => c.id === channel.id).reading).toBe(false);
+    expect((await request(app).get('/api/admin/sources').set(auth(token))).body.data.activity).toEqual({ running: false, all: false, reading: null, processing: null });
   });
 });

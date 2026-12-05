@@ -27,11 +27,12 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
  * Lo que está haciendo ahora la sincronización, para que el admin lo muestre en vivo: el canal que se
  * está leyendo y cuántas fuentes de la tanda ya procesó la IA. Vive en memoria (un solo proceso).
  */
-const activity: SyncActivity = { running: false, reading: null, processing: null };
+const activity: Omit<SyncActivity, 'running' | 'all'> = { reading: null, processing: null };
 
 export function syncActivity(): SyncActivity {
   return {
     running: running || activity.reading !== null || activity.processing !== null,
+    all: running,
     reading: activity.reading && { ...activity.reading },
     processing: activity.processing && { ...activity.processing },
   };

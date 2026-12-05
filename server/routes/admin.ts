@@ -302,6 +302,7 @@ const toChannelDTO = (c: Channel, sourceCount: number): ChannelDTO => ({
   lastResult: c.lastResult,
   lastError: c.lastError,
   sourceCount,
+  reading: syncActivity().reading?.id === c.id,
 });
 
 adminRoutes.get('/channels', async (_req, res) => {

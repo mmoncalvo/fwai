@@ -1,5 +1,5 @@
 // Hooks para usar los eventos en vivo del servidor (SSE) desde cualquier vista del admin.
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef } from 'react'
 import type { LiveEventMap, LiveEventType } from '@shared/events'
 import type { SyncActivity } from '@shared/knowledge'
 import { LiveEventsContext, type LiveStatus } from '@/context/LiveEventsContext'
@@ -74,13 +74,10 @@ export function useLiveResource(refresh: () => Promise<unknown>, { events, fallb
 }
 
 /**
- * Actividad de la sincronización en vivo. Sin conexión en vivo devuelve `fallback` (por ejemplo la que
- * trae el listado de fuentes al pedirlo).
+ * Actividad de la sincronización en vivo, guardada en el provider (sobrevive a cambiar de vista o de
+ * pestaña). Sin conexión en vivo devuelve `fallback` (por ejemplo la que trae el listado de fuentes).
  */
 export function useSyncActivity(fallback?: SyncActivity | null): SyncActivity | null {
-  const status = useLiveStatus()
-  const [activity, setActivity] = useState<SyncActivity | null>(null)
-  useLiveEvent('snapshot', (s) => setActivity(s.activity))
-  useLiveEvent('sync.activity', setActivity)
-  return status === 'open' && activity ? activity : (fallback ?? null)
+  const ctx = useContext(LiveEventsContext)
+  return ctx?.status === 'open' && ctx.activity ? ctx.activity : (fallback ?? null)
 }

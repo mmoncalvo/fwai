@@ -98,7 +98,11 @@ function Channels() {
     }
   }
 
-  const readingId = activity?.reading?.id
+  // Lo que está en curso sale del servidor (SSE o, sin conexión en vivo, el listado), no solo del botón
+  // que se tocó: así se sigue viendo al volver a esta vista o pestaña en medio de una lectura.
+  const readingId = activity ? activity.reading?.id : data?.find((c) => c.reading)?.id
+  const readingAll = syncing === 'all' || !!activity?.all
+  const syncBusy = !!syncing || !!activity?.running || !!readingId
   const columns = useMemo<ColumnDef<ChannelDTO>[]>(
     () => [
       {
@@ -163,8 +167,8 @@ function Channels() {
         meta: { className: 'text-right' },
         cell: ({ row: { original: c } }) => (
           <div className="flex justify-end">
-            <Button variant="ghost" size="sm" onClick={() => void sync(c.id)} disabled={!!syncing}>
-              <RefreshCw className={syncing === c.id ? 'size-4 animate-spin' : 'size-4'} /> Leer ahora
+            <Button variant="ghost" size="sm" onClick={() => void sync(c.id)} disabled={syncBusy}>
+              <RefreshCw className={syncing === c.id || readingId === c.id ? 'size-4 animate-spin' : 'size-4'} /> Leer ahora
             </Button>
             <Button variant="ghost" size="sm" onClick={() => void toggle(c)}>{c.active ? 'Pausar' : 'Activar'}</Button>
             <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(c)} aria-label="Quitar canal">
@@ -176,7 +180,7 @@ function Channels() {
     ],
     // sync, toggle y remove solo usan estado que ya está en las dependencias
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readingId, syncing],
+    [readingId, syncing, syncBusy],
   )
   // Los canales son pocos: llegan todos y la tabla ordena, filtra y pagina en el navegador
   const { table, total, search, setSearch } = useClientTable({ data, columns, id: 'channels', searchText: (c) => `${c.name ?? ''} ${c.handle}` })
@@ -214,8 +218,8 @@ function Channels() {
         toolbar={
           <DataTableToolbar table={table} search={search} onSearchChange={setSearch} searchPlaceholder="Buscar canal" filters={CHANNEL_FILTERS}>
             {!!data?.length && (
-              <Button variant="outline" size="sm" className="h-9" onClick={() => void sync('all')} disabled={!!syncing}>
-                <RefreshCw className={syncing === 'all' ? 'size-4 animate-spin' : 'size-4'} /> Leer todos ahora
+              <Button variant="outline" size="sm" className="h-9" onClick={() => void sync('all')} disabled={syncBusy}>
+                <RefreshCw className={readingAll ? 'size-4 animate-spin' : 'size-4'} /> Leer todos ahora
               </Button>
             )}
           </DataTableToolbar>

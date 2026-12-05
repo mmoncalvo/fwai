@@ -26,6 +26,8 @@ export interface ChannelDTO {
   lastResult: string | null;
   lastError: string | null;
   sourceCount: number;
+  /** Se está leyendo ahora (para mostrarlo aunque la vista se haya vuelto a montar). */
+  reading: boolean;
 }
 
 export const channelSchema = z.object({
@@ -75,6 +77,8 @@ export interface SourceDTO {
 /** Qué está haciendo la sincronización ahora mismo (lo muestra el admin en vivo). */
 export interface SyncActivity {
   running: boolean;
+  /** Hay una lectura de todos los canales en curso ("Leer todos ahora" o la automática). */
+  all: boolean;
   /** Canal que se está leyendo. */
   reading: { id: string; name: string } | null;
   /** Fuentes de la tanda actual que ya procesó la IA, del total, y la que está en curso. */

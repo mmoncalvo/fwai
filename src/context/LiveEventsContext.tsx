@@ -2,6 +2,7 @@
 // (con espera creciente), detecta conexiones muertas por falta de latidos y reparte los eventos por tipo.
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LIVE_EVENTS_PATH, type LiveEventMap, type LiveEventType } from '@shared/events'
+import type { SyncActivity } from '@shared/knowledge'
 import { apiUrl, getToken } from '@/api'
 import { useAuth } from '@/context/AuthContext'
 import { readEventStream, StreamError, type SseMessage } from '@/lib/sse'
@@ -12,6 +13,11 @@ export interface LiveEvents {
   status: LiveStatus
   /** Cuántas veces se abrió la conexión: al crecer, las vistas se ponen al día por si se perdieron eventos. */
   opens: number
+  /**
+   * Última actividad de la sincronización que mandó el servidor. Vive acá (no en cada vista) para que
+   * una vista que se vuelve a montar la vea enseguida. null hasta el primer snapshot.
+   */
+  activity: SyncActivity | null
   subscribe<K extends LiveEventType>(type: K, fn: (data: LiveEventMap[K]) => void): () => void
 }
 
@@ -26,6 +32,7 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
   const userId = me?.user.id
   const [status, setStatus] = useState<LiveStatus>('connecting')
   const [opens, setOpens] = useState(0)
+  const [activity, setActivity] = useState<SyncActivity | null>(null)
   const listeners = useRef(new Map<string, Set<(data: unknown) => void>>())
 
   const subscribe = useCallback(<K extends LiveEventType>(type: K, fn: (data: LiveEventMap[K]) => void) => {
@@ -65,6 +72,8 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
       } catch {
         return
       }
+      if (m.event === 'snapshot') setActivity((data as LiveEventMap['snapshot']).activity)
+      else if (m.event === 'sync.activity') setActivity(data as LiveEventMap['sync.activity'])
       for (const fn of [...(listeners.current.get(m.event) ?? [])]) {
         try {
           fn(data)
@@ -133,6 +142,6 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
     }
   }, [userId])
 
-  const value = useMemo(() => ({ status, opens, subscribe }), [status, opens, subscribe])
+  const value = useMemo(() => ({ status, opens, activity, subscribe }), [status, opens, activity, subscribe])
   return <LiveEventsContext.Provider value={value}>{children}</LiveEventsContext.Provider>
 }

@@ -156,7 +156,7 @@ describe('admin', () => {
     expect(sources.body.data.items).toHaveLength(3);
     expect(sources.body.data).toHaveProperty('pending');
     // Estado de la sincronización para el listado en vivo: sin nada en curso.
-    expect(sources.body.data.activity).toEqual({ running: false, reading: null, processing: null });
+    expect(sources.body.data.activity).toEqual({ running: false, all: false, reading: null, processing: null });
     const moreSources = await request(app).get(`/api/admin/sources?limit=3&cursor=${sources.body.data.nextCursor}`).set(auth(token));
     expect(moreSources.body.data.items).toHaveLength(3);
     expect(moreSources.body.data.items[0].id).not.toBe(sources.body.data.items[0].id);
@@ -230,7 +230,7 @@ describe('admin', () => {
     const all = await get('sources', 'page=1&limit=5');
     expect(all.status).toBe(200);
     expect(all.body.data).toHaveProperty('pending');
-    expect(all.body.data.activity).toEqual({ running: false, reading: null, processing: null });
+    expect(all.body.data.activity).toEqual({ running: false, all: false, reading: null, processing: null });
     const { facets, total } = all.body.data;
     expect(Object.values(facets.status as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(total);
     const [channel] = Object.keys(facets.channel);
