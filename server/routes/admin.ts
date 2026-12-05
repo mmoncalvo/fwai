@@ -12,7 +12,7 @@ import { toWatchDTO, uniqueSlug } from '../services/watches.js';
 import { imageUpload, removeUploadedImage, saveWatchImage, saveWatchImageFromUrl } from '../services/upload.js';
 import { noteCounts, searchNotes, toNoteDTO, toSourceDTO } from '../services/knowledge.js';
 import { extractSource } from '../services/expert/extract.js';
-import { processPending, sourceFromUrl, syncAll, syncChannel } from '../services/sync.js';
+import { processPending, sourceFromUrl, syncActivity, syncAll, syncChannel } from '../services/sync.js';
 import { buildDigest, getDigest } from '../services/expert/learning.js';
 import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } from '../services/settings.js';
 import { currentEngine } from '../services/expert/index.js';
@@ -118,14 +118,17 @@ adminRoutes.put('/watches/:id/images', async (req, res) => {
 });
 
 // ------------------------------------------------------------------ fuentes
-/** Fuentes paginadas, las más nuevas primero; `pending` cuenta todas las pendientes. */
+/**
+ * Fuentes paginadas, las más nuevas primero; `pending` cuenta todas las pendientes y `activity` dice qué
+ * está haciendo la sincronización (el admin lo vuelve a pedir cada pocos segundos mientras hay algo en curso).
+ */
 adminRoutes.get('/sources', async (req, res) => {
   const page = pageParams(req.query);
   const rows = await Source.findAll({ where: afterWhere('createdAt', page.after), order: newestFirst('createdAt'), limit: page.limit + 1 });
   const counts = await noteCounts(rows.map((r) => r.id));
   const pending = await Source.count({ where: { status: 'pending' } });
   const total = await Source.count();
-  ok(res, { ...toKeysetPage(rows, page, total, 'createdAt', (r) => toSourceDTO(r, counts.get(r.id) ?? 0)), pending });
+  ok(res, { ...toKeysetPage(rows, page, total, 'createdAt', (r) => toSourceDTO(r, counts.get(r.id) ?? 0)), pending, activity: syncActivity() });
 });
 
 adminRoutes.post('/sources', async (req, res) => {

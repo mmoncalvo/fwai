@@ -1,7 +1,7 @@
 // Sincronización de canales: lee las vistas públicas, crea fuentes nuevas y las procesa con la IA.
 import { Op } from 'sequelize';
 import { Channel, Source } from '../models/index.js';
-import type { SourceKind } from '../../shared/knowledge.js';
+import type { SourceKind, SyncActivity } from '../../shared/knowledge.js';
 import { extractSource } from './expert/extract.js';
 import { refreshDigestIfStale } from './expert/learning.js';
 import { currentEngine } from './expert/index.js';
@@ -20,6 +20,16 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
     created++;
   }
   return created;
+}
+
+/**
+ * Lo que está haciendo ahora la sincronización, para que el admin lo muestre en vivo: el canal que se
+ * está leyendo y cuántas fuentes de la tanda ya procesó la IA. Vive en memoria (un solo proceso).
+ */
+const activity: SyncActivity = { running: false, reading: null, processing: null };
+
+export function syncActivity(): SyncActivity {
+  return { ...activity, running: running || activity.reading !== null || activity.processing !== null, processing: activity.processing && { ...activity.processing } };
 }
 
 const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`;
@@ -69,6 +79,7 @@ export async function newYoutubeVideos(channelId: string, opts: { videos: number
 }
 
 export async function syncChannel(channel: Channel) {
+  activity.reading = channel.name ?? channel.handle;
   try {
     let created = 0;
     let note: string | null = null;
@@ -100,6 +111,8 @@ export async function syncChannel(channel: Channel) {
   } catch (err) {
     await channel.update({ lastSyncedAt: new Date(), lastError: (err as Error).message });
     return { created: 0, note: (err as Error).message };
+  } finally {
+    activity.reading = null;
   }
 }
 
@@ -131,10 +144,26 @@ export async function processPending(max = 20) {
     order: [['createdAt', 'ASC']],
     limit: max,
   });
+  if (!pending.length) return 0;
+  // Si ya hay otra tanda en curso (por ejemplo la automática), se suman al progreso a la vista.
+  const progress = activity.processing ?? { done: 0, total: 0 };
+  progress.total += pending.length;
+  activity.processing = progress;
   let notes = 0;
-  for (const s of pending) {
-    notes += await extractSource(s);
-    await sleep(4000);
+  let handled = 0;
+  try {
+    for (const [i, s] of pending.entries()) {
+      progress.current = s.title;
+      notes += await extractSource(s);
+      progress.done++;
+      handled++;
+      if (i < pending.length - 1) await sleep(4000);
+    }
+  } finally {
+    // Si la tanda se cortó, lo que faltaba deja de contar; cuando no queda nada en curso se borra el progreso.
+    progress.total -= pending.length - handled;
+    progress.current = null;
+    if (progress.done >= progress.total) activity.processing = null;
   }
   return notes;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Link2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { Link2, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   PLATFORM_LABELS,
@@ -13,6 +13,7 @@ import {
   type Platform,
   type SourceDTO,
   type SourceKind,
+  type SyncActivity,
 } from '@shared/knowledge'
 import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
@@ -31,10 +32,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
 import { usePaged } from '@/hooks/usePaged'
+import { usePolling } from '@/hooks/usePolling'
 import { useTitle } from '@/hooks/useTitle'
 
 const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca')
 const STATUS_VARIANT = { pending: 'warning', processing: 'secondary', processed: 'success', error: 'destructive' } as const
+/** Cada cuánto se vuelve a pedir el listado: seguido mientras algo se procesa, de vez en cuando si no. */
+const LIVE_POLL_MS = 3_000
+const IDLE_POLL_MS = 30_000
 
 function Channels() {
   const { data, error, loading, reload } = useApi<ChannelDTO[]>('/admin/channels')
@@ -161,7 +166,7 @@ function Channels() {
 const EMPTY_SOURCE = { kind: 'youtube' as SourceKind, title: '', channel: '', url: '', publishedAt: '', content: '' }
 
 function SourcesList() {
-  const list = usePaged<SourceDTO, { pending: number }>('/admin/sources')
+  const list = usePaged<SourceDTO, { pending: number; activity?: SyncActivity }>('/admin/sources')
   const { items: data, error, loading, reload } = list
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -217,6 +222,11 @@ function SourcesList() {
   }
 
   const pending = list.extra?.pending ?? 0
+  const activity = list.extra?.activity
+  // Estados en vivo: el listado se actualiza solo, sin perder lo que ya está a la vista ("Ver más").
+  const live = !!busy || !!activity?.running || !!data?.some((s) => s.status === 'processing')
+  const { loadingMore } = list
+  usePolling(() => (loadingMore ? Promise.resolve() : reload()), loading ? null : live ? LIVE_POLL_MS : IDLE_POLL_MS)
 
   return (
     <div className="grid gap-4">
@@ -234,10 +244,28 @@ function SourcesList() {
           <Button variant="outline" onClick={() => setManualOpen(true)}>Cargar a mano</Button>
         </CardContent>
       </Card>
+      {activity?.running && (
+        <div className="flex items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm" role="status" aria-live="polite">
+          <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+          <div className="min-w-0">
+            <div>
+              {activity.reading
+                ? `Leyendo el canal ${activity.reading}…`
+                : activity.processing
+                  ? `Procesando fuentes con la IA: ${activity.processing.done} de ${activity.processing.total}`
+                  : 'Sincronizando canales…'}
+            </div>
+            {activity.reading && activity.processing && (
+              <div className="text-xs text-muted-foreground">Procesadas {activity.processing.done} de {activity.processing.total}</div>
+            )}
+            {!activity.reading && activity.processing?.current && <div className="truncate text-xs text-muted-foreground">{activity.processing.current}</div>}
+          </div>
+        </div>
+      )}
       {pending > 0 && (
         <div className="flex items-center justify-between rounded-xl border bg-accent/40 px-4 py-3 text-sm">
           <span>{pending} {pending === 1 ? 'fuente pendiente' : 'fuentes pendientes'} de procesar.</span>
-          <Button size="sm" onClick={() => void run('pending', async () => `${(await api<{ notes: number }>('/admin/sources/process-pending', { method: 'POST' })).notes} notas aprendidas`)} disabled={!!busy}>
+          <Button size="sm" onClick={() => void run('pending', async () => `${(await api<{ notes: number }>('/admin/sources/process-pending', { method: 'POST' })).notes} notas aprendidas`)} disabled={!!busy || !!activity?.processing}>
             <Sparkles className="size-4" /> Procesar pendientes
           </Button>
         </div>
@@ -271,7 +299,10 @@ function SourcesList() {
                     {s.error && <div className="text-xs text-destructive">{s.error}</div>}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[s.status]}>{SOURCE_STATUS_LABELS[s.status]}</Badge>
+                    <Badge variant={STATUS_VARIANT[s.status]}>
+                      {s.status === 'processing' && <Loader2 className="size-3 animate-spin" />}
+                      {SOURCE_STATUS_LABELS[s.status]}
+                    </Badge>
                     {s.noteCount > 0 && (
                       <Link to={`/admin/knowledge?sourceId=${s.id}`} className="ml-2 text-xs text-muted-foreground hover:underline">
                         {s.noteCount} notas
@@ -279,7 +310,7 @@ function SourcesList() {
                     )}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <Button variant="ghost" size="sm" onClick={() => void process(s)} disabled={!!busy}>
+                    <Button variant="ghost" size="sm" onClick={() => void process(s)} disabled={!!busy || s.status === 'processing'}>
                       <Sparkles className={busy === s.id ? 'size-4 animate-pulse' : 'size-4'} /> {s.status === 'processed' ? 'Reprocesar' : 'Procesar'}
                     </Button>
                     <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(s)} aria-label="Borrar fuente">

@@ -72,6 +72,15 @@ export interface SourceDTO {
   createdAt: string;
 }
 
+/** Qué está haciendo la sincronización ahora mismo (lo muestra el admin en vivo). */
+export interface SyncActivity {
+  running: boolean;
+  /** Canal que se está leyendo. */
+  reading: string | null;
+  /** Fuentes de la tanda actual que ya procesó la IA, del total, y la que está en curso. */
+  processing: { done: number; total: number; current?: string | null } | null;
+}
+
 export interface KnowledgeNoteDTO {
   id: string;
   sourceId: string | null;

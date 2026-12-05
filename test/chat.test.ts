@@ -155,6 +155,8 @@ describe('admin', () => {
     const sources = await request(app).get('/api/admin/sources?limit=3').set(auth(token));
     expect(sources.body.data.items).toHaveLength(3);
     expect(sources.body.data).toHaveProperty('pending');
+    // Estado de la sincronización para el listado en vivo: sin nada en curso.
+    expect(sources.body.data.activity).toEqual({ running: false, reading: null, processing: null });
     const moreSources = await request(app).get(`/api/admin/sources?limit=3&cursor=${sources.body.data.nextCursor}`).set(auth(token));
     expect(moreSources.body.data.items).toHaveLength(3);
     expect(moreSources.body.data.items[0].id).not.toBe(sources.body.data.items[0].id);
