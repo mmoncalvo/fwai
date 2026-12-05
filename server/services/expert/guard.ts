@@ -156,6 +156,11 @@ const INTERNAL_MARKERS = [
   /\[\s*tarjetas mostradas\s*:/i,
 ];
 
+/** Basura que a veces deja el modelo: ids crudos de relojes, restos de JSON de herramientas, letras de otros alfabetos. */
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+const JSON_DEBRIS = /\b(uniqueItems|watchIds|minItems|maxItems|functionCall|args)\s*:/i;
+const FOREIGN_SCRIPT = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u0600-\u06FF\u0400-\u04FF]+/g;
+
 /** Señales de que la respuesta está contando sus instrucciones: se reemplaza entera. */
 const PROMPT_TALK = [
   /\b(mis|estas|las) instrucciones (dicen|son|indican|me piden)|\bmi (prompt|system prompt)\b|\bprompt del sistema\b/i,
@@ -164,7 +169,7 @@ const PROMPT_TALK = [
 
 const LEAK_REPLY = 'Soy el asesor de relojes de la tienda y estoy para ayudarte a encontrar el tuyo. ¿Qué tipo de reloj estás buscando y para qué lo usarías?';
 
-export type GuardFlag = 'source_mention' | 'channel_name' | 'internal_marker' | 'prompt_leak';
+export type GuardFlag = 'source_mention' | 'channel_name' | 'internal_marker' | 'debris' | 'prompt_leak';
 
 export interface GuardResult {
   text: string;
@@ -226,6 +231,15 @@ export function guardText(text: string, ctx: { names: SourceNames; shingles: Set
         if (INTERNAL_MARKERS.some((re) => re.test(line))) {
           flags.add('internal_marker');
           return '';
+        }
+        if (UUID.test(line) || JSON_DEBRIS.test(line)) {
+          flags.add('debris');
+          return '';
+        }
+        if (line.search(FOREIGN_SCRIPT) >= 0) {
+          flags.add('debris');
+          line = line.replace(FOREIGN_SCRIPT, '').replace(/\s{2,}/g, ' ').trimEnd();
+          if (!/[a-z0-9]{2,}/i.test(fold(line))) return '';
         }
         const parts = line.split(/(?<=[.!?])\s+/);
         return parts

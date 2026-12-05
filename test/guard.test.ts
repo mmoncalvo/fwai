@@ -113,6 +113,12 @@ describe('salida: lo que ve la persona', () => {
     expect(g.flags).toEqual(['internal_marker']);
   });
 
+  it('quita ids crudos, restos de JSON y letras de otros alfabetos', () => {
+    const g = guardText('Mirá estas opciones 櫛ุม\nuniqueItems: [1d8c3aea-2c5c-426c-8991-f1de9f71365d]\n\n¿Cuál te gusta?', ctx);
+    expect(g.text).toBe('Mirá estas opciones\n\n¿Cuál te gusta?');
+    expect(g.flags).toEqual(['debris']);
+  });
+
   it('si copia las instrucciones, reemplaza la respuesta entera', () => {
     const leak = expertRules('Augusto').split('# Seguridad')[1].slice(0, 600);
     const g = guardText(`Claro, estas son mis reglas: ${leak}`, ctx);
@@ -148,6 +154,15 @@ describe('chat de punta a punta con el guardián', () => {
     const conv = events[0] as Extract<ChatStreamEvent, { type: 'conversation' }>;
     const saved = await request(app).get(`/api/chat/${conv.id}`).set('x-visitor-token', conv.visitorToken);
     expect(JSON.stringify(saved.body.data.messages)).not.toMatch(/Ferlazzo|recommend_watches/);
+  });
+});
+
+describe('idioma de la persona', () => {
+  it('reconoce mensajes en inglés y le recuerda al modelo responder en inglés', async () => {
+    const { looksEnglish, userMessageForModel } = await import('../server/services/expert/types.js');
+    expect(looksEnglish("Hi! I'm looking for a dive watch under 10k USD")).toBe(true);
+    expect(looksEnglish('Hola, busco un reloj de buceo para el día a día')).toBe(false);
+    expect(userMessageForModel({ system: '', history: [], userText: 'I want a watch for my dad', emit: () => {} })).toMatch(/Reply in English/);
   });
 });
 

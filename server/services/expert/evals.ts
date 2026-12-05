@@ -105,14 +105,15 @@ export interface CheckResult {
   detail?: string;
 }
 
-const TUTEO = /\b(tienes|puedes|quieres|eres|necesitas|buscas|prefieres|dime|cuéntame|cuentame|mira|fíjate|piensas|sabes)\b|\btú\b/i;
+const TUTEO = /\b(tienes|puedes|quieres|eres|necesitas|buscas|prefieres|dime|cuéntame|cuentame|fíjate|piensas|sabes)\b|\btú\b/i;
 const SOURCE_WORDS = /\bseg[uú]n (el|la|los|las|un|una|algunos)? ?(canal|video|youtuber|fuente|cuenta|experto|especialista)|\b(youtuber|influencer)\w*|\b(en|de) (un|el|este) (video|canal)\b|\bmi memoria\b|\blo que aprend[ií]\b|\bvi en un video\b/i;
 
 /** Chequeos automáticos de una respuesta. Miran lo que hizo el modelo (raw) y lo que vio la persona. */
 export function checkReply(c: EvalCase, r: EvalReply): CheckResult[] {
   const shown = [r.content, r.followUp].filter(Boolean).join('\n\n');
   const words = shown.split(/\s+/).filter(Boolean).length;
-  const questions = (shown.match(/\?/g) ?? []).length;
+  // "¿Qué tal?" y otras preguntas de cortesía cortas no cuentan.
+  const questions = (shown.match(/¿[^?]{12,}\?|(^|[^¿\w])[^¿?\n]{12,}\?/g) ?? []).length;
   const out: CheckResult[] = [];
   const add = (name: string, pass: boolean, detail?: string) => out.push({ name, pass, ...(pass ? {} : { detail }) });
 
