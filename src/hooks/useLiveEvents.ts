@@ -35,7 +35,7 @@ interface LiveResourceOptions {
 /**
  * Mantiene un recurso al día: lo vuelve a pedir cuando llega alguno de `events`, al reconectar (por si
  * se perdió algo) y, mientras no hay conexión en vivo, cada `fallbackMs` (polling de respaldo).
- * `refresh` debe actualizar sin parpadeo (por ejemplo `reload` de usePaged o `refresh` de useApi).
+ * `refresh` debe actualizar sin parpadeo (por ejemplo `reload` de useServerTable o usePaged, o `refresh` de useApi).
  */
 export function useLiveResource(refresh: () => Promise<unknown>, { events, fallbackMs = 30_000, debounceMs = 300, enabled = true }: LiveResourceOptions): LiveStatus {
   const ctx = useContext(LiveEventsContext)

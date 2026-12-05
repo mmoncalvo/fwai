@@ -1,13 +1,13 @@
 // Admin: stock, fuentes, conocimiento, criterios del experto y conversaciones. Todo pide sesión.
 import { Router } from 'express';
-import { Op } from 'sequelize';
+import { col, fn, Op, where as sqlWhere, type WhereOptions } from 'sequelize';
 import { z } from 'zod';
 import { Channel, ChatMessage, Conversation, KnowledgeNote, Source, Watch } from '../models/index.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { ok } from '../services/response.js';
-import { segmentForPrice, watchSchema, type WatchImage } from '../../shared/watches.js';
-import { channelSchema, noteSchema, sourceSchema, type ChannelDTO } from '../../shared/knowledge.js';
+import { SEGMENTS, segmentForPrice, WATCH_STATUSES, watchSchema, type WatchImage } from '../../shared/watches.js';
+import { channelSchema, noteSchema, SOURCE_KINDS, SOURCE_STATUSES, sourceSchema, type ChannelDTO } from '../../shared/knowledge.js';
 import { toWatchDTO, uniqueSlug } from '../services/watches.js';
 import { imageUpload, removeUploadedImage, saveWatchImage, saveWatchImageFromUrl } from '../services/upload.js';
 import { noteCounts, searchNotes, toNoteDTO, toSourceDTO } from '../services/knowledge.js';
@@ -18,12 +18,13 @@ import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } f
 import { currentEngine } from '../services/expert/index.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
+import { isPostgres } from '../db.js';
 import { liveEvents } from '../services/events.js';
 import { liveSnapshot } from '../services/live.js';
 import { openSse } from '../services/sse.js';
 import type { LiveEventType } from '../../shared/events.js';
 import { fold } from '../services/text.js';
-import { afterWhere, newestFirst, pageOf, pageParams, toKeysetPage } from '../services/pagination.js';
+import { afterWhere, countBy, isTableQuery, listFilter, newestFirst, pageOf, pageParams, tablePage, tableQuery, toKeysetPage } from '../services/pagination.js';
 
 export const adminRoutes = Router();
 adminRoutes.use(requireAuth);
@@ -75,6 +76,7 @@ adminRoutes.get('/overview', async (_req, res) => {
 // -------------------------------------------------------------------- stock
 /** Stock paginado, lo último cargado primero; ?q= busca sin tildes en marca, modelo, referencia y apodo. */
 adminRoutes.get('/watches', async (req, res) => {
+  if (isTableQuery(req.query)) return ok(res, await watchesTable(req.query));
   const page = pageParams(req.query);
   const q = typeof req.query.q === 'string' ? fold(req.query.q.trim()) : '';
   if (q) {
@@ -86,6 +88,48 @@ adminRoutes.get('/watches', async (req, res) => {
   const rows = await Watch.findAll({ where: afterWhere('createdAt', page.after), order: newestFirst('createdAt'), limit: page.limit + 1 });
   ok(res, toKeysetPage(rows, page, await Watch.count(), 'createdAt', toWatchDTO));
 });
+
+const WATCH_SORTS = ['createdAt', 'name', 'segment', 'priceUsd', 'status'] as const;
+
+/**
+ * Stock para la tabla del admin: ?page, ?limit, ?sort, ?dir, ?q y filtros ?status, ?segment y ?brand
+ * (varios valores separados por coma). El stock es chico, así que se filtra y ordena en memoria
+ * (ignora tildes igual en SQLite y Postgres). `facets` cuenta cada valor sobre todo el stock.
+ */
+async function watchesTable(query: Record<string, unknown>) {
+  const t = tableQuery(query, WATCH_SORTS, { sort: 'createdAt', dir: 'desc' });
+  const q = typeof query.q === 'string' ? fold(query.q.trim()) : '';
+  const status = listFilter(query, 'status', WATCH_STATUSES);
+  const segment = listFilter(query, 'segment', SEGMENTS);
+  const brand = listFilter(query, 'brand');
+  const all = await Watch.findAll({ order: newestFirst('createdAt') });
+  const hits = all.filter(
+    (w) =>
+      (!q || fold(`${w.brand} ${w.model} ${w.reference} ${w.nickname ?? ''}`).includes(q)) &&
+      (!status.length || status.includes(w.status)) &&
+      (!segment.length || segment.includes(w.segment)) &&
+      (!brand.length || brand.includes(w.brand)),
+  );
+  const key: Record<(typeof WATCH_SORTS)[number], (w: Watch) => string | number> = {
+    createdAt: (w) => (w.get('createdAt') as Date).getTime(),
+    name: (w) => fold(`${w.brand} ${w.model}`),
+    segment: (w) => SEGMENTS.indexOf(w.segment),
+    priceUsd: (w) => w.priceUsd,
+    status: (w) => WATCH_STATUSES.indexOf(w.status),
+  };
+  const by = key[t.sort];
+  const sign = t.dir === 'ASC' ? 1 : -1;
+  // sort es estable: a igual valor queda lo último cargado primero
+  hits.sort((a, b) => {
+    const x = by(a);
+    const y = by(b);
+    return x < y ? -sign : x > y ? sign : 0;
+  });
+  return {
+    ...tablePage(hits.slice(t.offset, t.offset + t.limit).map(toWatchDTO), t, hits.length),
+    facets: { status: countBy(all, (w) => w.status), segment: countBy(all, (w) => w.segment), brand: countBy(all, (w) => w.brand) },
+  };
+}
 
 adminRoutes.get('/watches/:id', async (req, res) => {
   ok(res, toWatchDTO(await findOr404(Watch.findByPk(String(req.params.id)), 'No encontré ese reloj')));
@@ -149,6 +193,7 @@ adminRoutes.put('/watches/:id/images', async (req, res) => {
  * está haciendo la sincronización (el admin lo vuelve a pedir cada pocos segundos mientras hay algo en curso).
  */
 adminRoutes.get('/sources', async (req, res) => {
+  if (isTableQuery(req.query)) return ok(res, await sourcesTable(req.query));
   const page = pageParams(req.query);
   const rows = await Source.findAll({ where: afterWhere('createdAt', page.after), order: newestFirst('createdAt'), limit: page.limit + 1 });
   const counts = await noteCounts(rows.map((r) => r.id));
@@ -156,6 +201,48 @@ adminRoutes.get('/sources', async (req, res) => {
   const total = await Source.count();
   ok(res, { ...toKeysetPage(rows, page, total, 'createdAt', (r) => toSourceDTO(r, counts.get(r.id) ?? 0)), pending, activity: syncActivity() });
 });
+
+const SOURCE_SORTS = ['createdAt', 'title', 'publishedAt', 'status'] as const;
+/** Busca texto sin distinguir mayúsculas; instr/strpos no tienen comodines, así que % y _ valen literal. */
+const containsText = (column: string, q: string) =>
+  sqlWhere(fn(isPostgres ? 'strpos' : 'instr', fn('lower', col(column)), q.toLowerCase()), { [Op.gt]: 0 });
+
+/**
+ * Fuentes para la tabla del admin, filtradas y paginadas en la base (pueden ser miles): ?page, ?limit,
+ * ?sort, ?dir, ?q (título o canal) y filtros ?status, ?kind y ?channel. `facets` cuenta cada valor
+ * sobre todas las fuentes; `pending` y `activity` como en el listado con cursor.
+ */
+async function sourcesTable(query: Record<string, unknown>) {
+  const t = tableQuery(query, SOURCE_SORTS, { sort: 'createdAt', dir: 'desc' });
+  const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : '';
+  const status = listFilter(query, 'status', SOURCE_STATUSES);
+  const kind = listFilter(query, 'kind', SOURCE_KINDS);
+  const channel = listFilter(query, 'channel');
+  const and: WhereOptions[] = [];
+  if (q) and.push({ [Op.or]: [containsText('title', q), containsText('channel', q)] });
+  if (status.length) and.push({ status: status });
+  if (kind.length) and.push({ kind: kind });
+  if (channel.length) and.push({ channel: channel });
+  const where = { [Op.and]: and };
+  const { rows, count } = await Source.findAndCountAll({
+    where,
+    // Lo que no tiene fecha de publicación va al final en los dos sentidos
+    order: [...(t.sort === 'publishedAt' ? [[fn('coalesce', col('published_at'), t.dir === 'ASC' ? '9999-12-31' : '0000-01-01'), t.dir]] : [[t.sort, t.dir]]), ['id', t.dir]] as never,
+    limit: t.limit,
+    offset: t.offset,
+  });
+  const counts = await noteCounts(rows.map((r) => r.id));
+  const facet = async (field: 'status' | 'kind' | 'channel') => {
+    const groups = (await Source.count({ group: [field] })) as unknown as Record<string, string | number | null>[];
+    return Object.fromEntries(groups.filter((g) => g[field]).map((g) => [String(g[field]), Number(g.count)]));
+  };
+  return {
+    ...tablePage(rows.map((r) => toSourceDTO(r, counts.get(r.id) ?? 0)), t, count),
+    facets: { status: await facet('status'), kind: await facet('kind'), channel: await facet('channel') },
+    pending: await Source.count({ where: { status: 'pending' } }),
+    activity: syncActivity(),
+  };
+}
 
 adminRoutes.post('/sources', async (req, res) => {
   const body = sourceSchema.parse(req.body);
@@ -326,25 +413,42 @@ adminRoutes.post('/settings/expert/digest', async (_req, res) => {
 });
 
 // ------------------------------------------------------------ conversaciones
+async function messageCounts(ids: string[]) {
+  const counts = await ChatMessage.count({ where: { conversationId: ids }, group: ['conversationId'] });
+  return new Map((counts as unknown as { conversationId: string; count: number }[]).map((c) => [c.conversationId, Number(c.count)]));
+}
+
+const toConversationRow = (c: Conversation, byId: Map<string, number>) => ({
+  id: c.id,
+  title: c.title,
+  engine: c.engine,
+  profile: c.profile,
+  recommendedCount: c.recommendedWatchIds?.length ?? 0,
+  messageCount: byId.get(c.id) ?? 0,
+  updatedAt: (c.get('updatedAt') as Date).toISOString(),
+});
+
+const CONVERSATION_SORTS = ['updatedAt', 'title'] as const;
+
 adminRoutes.get('/conversations', async (req, res) => {
+  if (isTableQuery(req.query)) {
+    // Tabla del admin: ?page, ?limit, ?sort, ?dir y ?q (busca en el título)
+    const t = tableQuery(req.query, CONVERSATION_SORTS, { sort: 'updatedAt', dir: 'desc' });
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
+    const { rows, count } = await Conversation.findAndCountAll({
+      where: q ? containsText('title', q) : {},
+      order: [[t.sort, t.dir], ['id', t.dir]],
+      limit: t.limit,
+      offset: t.offset,
+    });
+    const byId = await messageCounts(rows.map((r) => r.id));
+    return ok(res, tablePage(rows.map((c) => toConversationRow(c, byId)), t, count));
+  }
   const page = pageParams(req.query);
   // Por última actividad: cada mensaje nuevo actualiza updatedAt de la conversación
   const rows = await Conversation.findAll({ where: afterWhere('updatedAt', page.after), order: newestFirst('updatedAt'), limit: page.limit + 1 });
-  const total = await Conversation.count();
-  const counts = await ChatMessage.count({ where: { conversationId: rows.map((r) => r.id) }, group: ['conversationId'] });
-  const byId = new Map((counts as unknown as { conversationId: string; count: number }[]).map((c) => [c.conversationId, Number(c.count)]));
-  ok(
-    res,
-    toKeysetPage(rows, page, total, 'updatedAt', (c) => ({
-      id: c.id,
-      title: c.title,
-      engine: c.engine,
-      profile: c.profile,
-      recommendedCount: c.recommendedWatchIds?.length ?? 0,
-      messageCount: byId.get(c.id) ?? 0,
-      updatedAt: (c.get('updatedAt') as Date).toISOString(),
-    })),
-  );
+  const byId = await messageCounts(rows.map((r) => r.id));
+  ok(res, toKeysetPage(rows, page, await Conversation.count(), 'updatedAt', (c) => toConversationRow(c, byId)));
 });
 
 adminRoutes.get('/conversations/:id', async (req, res) => {

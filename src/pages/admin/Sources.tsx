@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Link2, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
 import {
   PLATFORM_LABELS,
@@ -8,6 +9,7 @@ import {
   SOURCE_KIND_LABELS,
   SOURCE_KINDS,
   SOURCE_STATUS_LABELS,
+  SOURCE_STATUSES,
   sourceSchema,
   type ChannelDTO,
   type Platform,
@@ -18,8 +20,7 @@ import {
 import { api } from '@/api'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
-import LoadingRows from '@/components/LoadingRows'
-import LoadMore from '@/components/LoadMore'
+import { DataTable, DataTableColumnHeader, DataTableToolbar, multiValueFilter, type FacetedFilterDef } from '@/components/data-table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -27,11 +28,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
-import { usePaged } from '@/hooks/usePaged'
+import { useClientTable, useServerTable } from '@/hooks/useDataTable'
 import { useLiveResource, useSyncActivity } from '@/hooks/useLiveEvents'
 import { useTitle } from '@/hooks/useTitle'
 
@@ -90,6 +90,89 @@ function Channels() {
     void reload()
   }
 
+  const readingId = activity?.reading?.id
+  const columns = useMemo<ColumnDef<ChannelDTO>[]>(
+    () => [
+      {
+        id: 'name',
+        accessorFn: (c) => c.name ?? c.handle,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Canal" />,
+        meta: { label: 'Canal' },
+        enableHiding: false,
+        cell: ({ row: { original: c } }) => (
+          <div>
+            <div className="font-medium">{c.name ?? c.handle}</div>
+            <div className="text-xs text-muted-foreground">{c.handle}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'platform',
+        accessorKey: 'platform',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Red" />,
+        meta: { label: 'Red' },
+        filterFn: multiValueFilter,
+        cell: ({ row }) => PLATFORM_LABELS[row.original.platform],
+      },
+      {
+        id: 'active',
+        accessorFn: (c) => (c.active ? 'active' : 'paused'),
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Estado" />,
+        meta: { label: 'Estado' },
+        filterFn: multiValueFilter,
+        cell: ({ row }) => <Badge variant={row.original.active ? 'success' : 'secondary'}>{row.original.active ? 'Activo' : 'Pausado'}</Badge>,
+      },
+      {
+        id: 'sourceCount',
+        accessorKey: 'sourceCount',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Fuentes" />,
+        meta: { label: 'Fuentes', className: 'text-right' },
+        cell: ({ row }) => <span className="tabular-nums">{row.original.sourceCount}</span>,
+      },
+      {
+        id: 'lastSyncedAt',
+        accessorFn: (c) => c.lastSyncedAt ?? '',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Última lectura" />,
+        meta: { label: 'Última lectura', className: 'hidden max-w-xs whitespace-normal md:table-cell' },
+        cell: ({ row: { original: c } }) => (
+          <>
+            {readingId === c.id ? (
+              <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> Leyendo ahora…
+              </div>
+            ) : (
+              <div className="text-sm whitespace-nowrap">{dateTime(c.lastSyncedAt)}</div>
+            )}
+            {c.lastError ? <div className="text-xs text-destructive">{c.lastError}</div> : c.lastResult && <div className="text-xs text-muted-foreground">{c.lastResult}</div>}
+          </>
+        ),
+      },
+      {
+        id: 'actions',
+        header: () => <span className="sr-only">Acciones</span>,
+        enableSorting: false,
+        enableHiding: false,
+        meta: { className: 'text-right' },
+        cell: ({ row: { original: c } }) => (
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => void sync(c.id)} disabled={!!syncing}>
+              <RefreshCw className={syncing === c.id ? 'size-4 animate-spin' : 'size-4'} /> Leer ahora
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void toggle(c)}>{c.active ? 'Pausar' : 'Activar'}</Button>
+            <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(c)} aria-label="Quitar canal">
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    // sync, toggle y remove solo usan estado que ya está en las dependencias
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [readingId, syncing],
+  )
+  // Los canales son pocos: llegan todos y la tabla ordena, filtra y pagina en el navegador
+  const { table, total, search, setSearch } = useClientTable({ data, columns, id: 'channels', searchText: (c) => `${c.name ?? ''} ${c.handle}` })
+
   return (
     <div className="grid gap-4">
       <Card>
@@ -113,69 +196,130 @@ function Channels() {
         </CardContent>
       </Card>
       {error && <ErrorAlert message={error} />}
-      {loading ? (
-        <LoadingRows rows={3} />
-      ) : !data?.length ? (
-        <p className="text-sm text-muted-foreground">Todavía no hay canales. Agregá los canales de relojería que querés que el experto siga.</p>
-      ) : (
-        <>
-          <div className="flex justify-end">
-            <Button variant="outline" onClick={() => void sync('all')} disabled={!!syncing}>
-              <RefreshCw className={syncing === 'all' ? 'size-4 animate-spin' : 'size-4'} /> Leer todos ahora
-            </Button>
-          </div>
-          <div className="overflow-hidden rounded-xl border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Canal</TableHead>
-                  <TableHead className="hidden md:table-cell">Última lectura</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((c) => (
-                  <TableRow key={c.id} className={c.active ? '' : 'opacity-60'}>
-                    <TableCell>
-                      <div className="font-medium">{c.name ?? c.handle}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {PLATFORM_LABELS[c.platform]} · {c.handle} · {c.sourceCount} fuentes
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden max-w-sm md:table-cell">
-                      {activity?.reading?.id === c.id ? (
-                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                          <Loader2 className="size-3.5 animate-spin" /> Leyendo ahora…
-                        </div>
-                      ) : (
-                        <div className="text-sm">{dateTime(c.lastSyncedAt)}</div>
-                      )}
-                      {c.lastError ? <div className="text-xs text-destructive">{c.lastError}</div> : c.lastResult && <div className="text-xs text-muted-foreground">{c.lastResult}</div>}
-                    </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">
-                      <Button variant="ghost" size="sm" onClick={() => void sync(c.id)} disabled={!!syncing}>
-                        <RefreshCw className={syncing === c.id ? 'size-4 animate-spin' : 'size-4'} /> Leer ahora
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => void toggle(c)}>{c.active ? 'Pausar' : 'Activar'}</Button>
-                      <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(c)} aria-label="Quitar canal">
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </>
-      )}
+      <DataTable
+        table={table}
+        total={total}
+        loading={loading}
+        noun="canales"
+        emptyMessage={data?.length ? 'No hay canales que coincidan.' : 'Todavía no hay canales. Agregá los canales de relojería que querés que el experto siga.'}
+        rowClassName={(row) => (row.original.active ? undefined : 'opacity-60')}
+        toolbar={
+          <DataTableToolbar table={table} search={search} onSearchChange={setSearch} searchPlaceholder="Buscar canal" filters={CHANNEL_FILTERS}>
+            {!!data?.length && (
+              <Button variant="outline" size="sm" className="h-9" onClick={() => void sync('all')} disabled={!!syncing}>
+                <RefreshCw className={syncing === 'all' ? 'size-4 animate-spin' : 'size-4'} /> Leer todos ahora
+              </Button>
+            )}
+          </DataTableToolbar>
+        }
+      />
     </div>
   )
 }
 
+const CHANNEL_FILTERS: FacetedFilterDef[] = [
+  { columnId: 'platform', title: 'Red', options: PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABELS[p] })) },
+  {
+    columnId: 'active',
+    title: 'Estado',
+    options: [
+      { value: 'active', label: 'Activo' },
+      { value: 'paused', label: 'Pausado' },
+    ],
+  },
+]
+
 const EMPTY_SOURCE = { kind: 'youtube' as SourceKind, title: '', channel: '', url: '', publishedAt: '', content: '' }
 
+/** Acciones de cada fila de fuentes; las columnas son fijas y leen el estado de acá. */
+const SourcesContext = createContext<{ busy: string | null; process: (s: SourceDTO) => Promise<void>; remove: (s: SourceDTO) => unknown }>({
+  busy: null,
+  process: async () => {},
+  remove: () => {},
+})
+
+function SourceActions({ source: s }: { source: SourceDTO }) {
+  const { busy, process, remove } = useContext(SourcesContext)
+  return (
+    <div className="flex justify-end">
+      <Button variant="ghost" size="sm" onClick={() => void process(s)} disabled={!!busy || s.status === 'processing'}>
+        <Sparkles className={busy === s.id ? 'size-4 animate-pulse' : 'size-4'} /> {s.status === 'processed' ? 'Reprocesar' : 'Procesar'}
+      </Button>
+      <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(s)} aria-label="Borrar fuente">
+        <Trash2 className="size-4" />
+      </Button>
+    </div>
+  )
+}
+
+const sourceColumns: ColumnDef<SourceDTO>[] = [
+  {
+    id: 'title',
+    accessorKey: 'title',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Fuente" />,
+    meta: { label: 'Fuente', className: 'max-w-md whitespace-normal' },
+    enableHiding: false,
+    cell: ({ row: { original: s } }) => (
+      <div className="min-w-56">
+        <div className="line-clamp-2 font-medium">{s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="hover:underline">{s.title}</a> : s.title}</div>
+        {s.isDemo && <div className="text-xs text-muted-foreground">Contenido de prueba</div>}
+        {s.error && <div className="text-xs text-destructive">{s.error}</div>}
+      </div>
+    ),
+  },
+  {
+    id: 'channel',
+    accessorKey: 'channel',
+    header: 'Canal',
+    meta: { label: 'Canal', className: 'hidden lg:table-cell' },
+    cell: ({ row }) => row.original.channel ?? <span className="text-muted-foreground">—</span>,
+  },
+  {
+    id: 'kind',
+    accessorKey: 'kind',
+    header: 'Red',
+    meta: { label: 'Red', className: 'hidden md:table-cell' },
+    cell: ({ row }) => SOURCE_KIND_LABELS[row.original.kind],
+  },
+  {
+    id: 'publishedAt',
+    accessorKey: 'publishedAt',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Publicada" />,
+    meta: { label: 'Publicada', className: 'hidden md:table-cell' },
+    cell: ({ row }) => (row.original.publishedAt ? new Date(`${row.original.publishedAt}T12:00:00`).toLocaleDateString('es-UY', { dateStyle: 'medium' }) : <span className="text-muted-foreground">—</span>),
+  },
+  {
+    id: 'status',
+    accessorKey: 'status',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Estado" />,
+    meta: { label: 'Estado' },
+    cell: ({ row: { original: s } }) => (
+      <div className="flex items-center gap-2">
+        <Badge variant={STATUS_VARIANT[s.status]}>
+          {s.status === 'processing' && <Loader2 className="size-3 animate-spin" />}
+          {SOURCE_STATUS_LABELS[s.status]}
+        </Badge>
+        {s.noteCount > 0 && (
+          <Link to={`/admin/knowledge?sourceId=${s.id}`} className="text-xs text-muted-foreground hover:underline">
+            {s.noteCount} {s.noteCount === 1 ? 'nota' : 'notas'}
+          </Link>
+        )}
+      </div>
+    ),
+  },
+  {
+    id: 'actions',
+    header: () => <span className="sr-only">Acciones</span>,
+    enableSorting: false,
+    enableHiding: false,
+    meta: { className: 'text-right' },
+    cell: ({ row }) => <SourceActions source={row.original} />,
+  },
+]
+
 function SourcesList() {
-  const list = usePaged<SourceDTO, { pending: number; activity?: SyncActivity }>('/admin/sources')
+  // Pueden ser miles: el servidor busca, filtra, ordena y pagina
+  const list = useServerTable<SourceDTO, { pending: number; activity?: SyncActivity }>({ path: '/admin/sources', columns: sourceColumns, id: 'sources' })
   const { items: data, error, loading, reload } = list
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -232,11 +376,19 @@ function SourcesList() {
 
   const pending = list.extra?.pending ?? 0
   const activity = useSyncActivity(list.extra?.activity)
-  // Estados en vivo: cada cambio de una fuente llega por SSE y el listado se vuelve a pedir sin perder
-  // lo que ya está a la vista ("Ver más"). Sin conexión en vivo, polling de respaldo.
+  // Estados en vivo: cada cambio de una fuente llega por SSE y se vuelve a pedir la página que está
+  // a la vista, con sus filtros y orden. Sin conexión en vivo, polling de respaldo.
   const busyNow = !!busy || !!activity?.running || !!data?.some((s) => s.status === 'processing')
-  const { loadingMore } = list
-  useLiveResource(() => (loadingMore ? Promise.resolve() : reload()), {
+  const channelFacet = list.facets?.channel
+  const filters = useMemo<FacetedFilterDef[]>(
+    () => [
+      { columnId: 'status', title: 'Estado', options: SOURCE_STATUSES.map((v) => ({ value: v, label: SOURCE_STATUS_LABELS[v] })) },
+      { columnId: 'kind', title: 'Red', options: SOURCE_KINDS.map((v) => ({ value: v, label: SOURCE_KIND_LABELS[v] })) },
+      { columnId: 'channel', title: 'Canal', options: Object.keys(channelFacet ?? {}).sort((a, b) => a.localeCompare(b, 'es')).map((v) => ({ value: v, label: v })) },
+    ],
+    [channelFacet],
+  )
+  useLiveResource(reload, {
     events: ['source.changed', 'stats.changed'],
     fallbackMs: busyNow ? BUSY_POLL_MS : IDLE_POLL_MS,
     enabled: !loading,
@@ -285,59 +437,17 @@ function SourcesList() {
         </div>
       )}
       {error && <ErrorAlert message={error} />}
-      {loading ? (
-        <LoadingRows rows={5} />
-      ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fuente</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data?.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="max-w-md">
-                    <div className="truncate font-medium">
-                      {s.url ? <a href={s.url} className="hover:underline">{s.title}</a> : s.title}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {SOURCE_KIND_LABELS[s.kind]}
-                      {s.channel ? ` · ${s.channel}` : ''}
-                      {s.publishedAt ? ` · ${s.publishedAt}` : ''}
-                      {s.isDemo ? ' · contenido de prueba' : ''}
-                    </div>
-                    {s.error && <div className="text-xs text-destructive">{s.error}</div>}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS_VARIANT[s.status]}>
-                      {s.status === 'processing' && <Loader2 className="size-3 animate-spin" />}
-                      {SOURCE_STATUS_LABELS[s.status]}
-                    </Badge>
-                    {s.noteCount > 0 && (
-                      <Link to={`/admin/knowledge?sourceId=${s.id}`} className="ml-2 text-xs text-muted-foreground hover:underline">
-                        {s.noteCount} notas
-                      </Link>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    <Button variant="ghost" size="sm" onClick={() => void process(s)} disabled={!!busy || s.status === 'processing'}>
-                      <Sparkles className={busy === s.id ? 'size-4 animate-pulse' : 'size-4'} /> {s.status === 'processed' ? 'Reprocesar' : 'Procesar'}
-                    </Button>
-                    <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => void remove(s)} aria-label="Borrar fuente">
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      {!loading && <LoadMore shown={data?.length ?? 0} total={list.total} hasMore={list.hasMore} loading={list.loadingMore} onClick={() => void list.loadMore()} noun="fuentes" />}
+      <SourcesContext.Provider value={{ busy, process, remove }}>
+        <DataTable
+          table={list.table}
+          total={list.total}
+          loading={loading}
+          fetching={list.fetching}
+          noun="fuentes"
+          emptyMessage={list.query || list.table.getState().columnFilters.length ? 'No hay fuentes que coincidan.' : 'Todavía no hay fuentes.'}
+          toolbar={<DataTableToolbar table={list.table} search={list.search} onSearchChange={list.setSearch} searchPlaceholder="Buscar título o canal" filters={filters} facets={list.facets} />}
+        />
+      </SourcesContext.Provider>
 
       <Dialog open={manualOpen} onOpenChange={setManualOpen}>
         <DialogContent className="sm:max-w-2xl">

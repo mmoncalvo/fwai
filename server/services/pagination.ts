@@ -86,3 +86,59 @@ export function toPage<T>(items: T[], { offset }: PageParams, total: number): Pa
 export function pageOf<T>(all: T[], params: PageParams): Page<T> {
   return toPage(all.slice(params.offset, params.offset + params.limit), params, all.length);
 }
+
+// ------------------------------------------------------------- tablas del admin
+// Las tablas del admin piden por número de página: ?page=2&limit=25&sort=priceUsd&dir=asc más los
+// filtros de cada listado. Sin `page` el listado sigue funcionando con cursor ("Ver más").
+
+export interface TableQuery<S extends string> {
+  limit: number;
+  offset: number;
+  sort: S;
+  dir: 'ASC' | 'DESC';
+}
+
+const tableSchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(PAGE_SIZE),
+  sort: z.string().max(40).optional(),
+  dir: z.enum(['asc', 'desc']).optional(),
+});
+
+/** true si el pedido viene de una tabla (pagina por número de página y no por cursor). */
+export const isTableQuery = (query: Record<string, unknown>) => query.page !== undefined;
+
+/** Página, orden y dirección de una tabla; solo deja ordenar por las columnas de `sortable`. */
+export function tableQuery<S extends string>(query: unknown, sortable: readonly S[], fallback: { sort: S; dir: 'asc' | 'desc' }): TableQuery<S> {
+  const { page, limit, sort, dir } = tableSchema.parse(query);
+  if (sort && !sortable.includes(sort as S)) throw new HttpError(400, 'No se puede ordenar por esa columna');
+  return {
+    limit,
+    offset: (page - 1) * limit,
+    sort: (sort as S | undefined) ?? fallback.sort,
+    dir: (dir ?? (sort ? 'asc' : fallback.dir)) === 'asc' ? 'ASC' : 'DESC',
+  };
+}
+
+/** Filtro de varios valores (?status=pending,error); solo acepta los de `allowed` si se pasa. */
+export function listFilter<T extends string>(query: Record<string, unknown>, key: string, allowed?: readonly T[]): T[] {
+  const raw = query[key];
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const values = [...new Set(raw.split(',').map((v) => v.trim()).filter(Boolean))].slice(0, 50);
+  if (values.some((v) => v.length > 200)) throw new HttpError(400, 'Filtro inválido');
+  if (allowed && values.some((v) => !allowed.includes(v as T))) throw new HttpError(400, 'Filtro inválido');
+  return values as T[];
+}
+
+/** Arma la página de una tabla: `total` cuenta lo que pasa los filtros, no todo el listado. */
+export const tablePage = <T>(items: T[], q: TableQuery<string>, total: number): Page<T> => toPage(items, { limit: q.limit, offset: q.offset, after: null }, total);
+
+/** Cuenta cuántas filas hay de cada valor (para los filtros con casillas). */
+export function countBy<T>(rows: T[], key: (row: T) => string | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const k = key(r);
+    if (k) out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
+}

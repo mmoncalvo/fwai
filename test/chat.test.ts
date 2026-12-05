@@ -200,6 +200,61 @@ describe('admin', () => {
     expect(r.body.data.items[0].id).toBe(start.id);
   });
 
+  it('tabla de stock: páginas por número, orden, filtros y conteos', async () => {
+    const get = (qs: string) => request(app).get(`/api/admin/watches?${qs}`).set(auth(token));
+    const p1 = await get('page=1&limit=10&sort=priceUsd&dir=asc');
+    expect(p1.status).toBe(200);
+    expect(p1.body.data.items).toHaveLength(10);
+    expect(p1.body.data.total).toBe(44);
+    const prices = p1.body.data.items.map((w: { priceUsd: number }) => w.priceUsd);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    const p5 = await get('page=5&limit=10&sort=priceUsd&dir=asc');
+    expect(p5.body.data.items).toHaveLength(4);
+    expect(p5.body.data.nextCursor).toBeNull();
+    expect(p5.body.data.items[3].priceUsd).toBeGreaterThanOrEqual(prices[9]);
+    // Facetas sobre todo el stock y filtros de varios valores
+    const { facets } = p1.body.data;
+    expect(Object.values(facets.brand as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(44);
+    const rolex = await get('page=1&brand=Rolex,Omega');
+    expect(rolex.body.data.total).toBe((facets.brand.Rolex ?? 0) + (facets.brand.Omega ?? 0));
+    for (const w of rolex.body.data.items) expect(['Rolex', 'Omega']).toContain(w.brand);
+    const top = await get('page=1&segment=haute_horlogerie&q=patek');
+    for (const w of top.body.data.items) expect(w).toMatchObject({ segment: 'haute_horlogerie', brand: 'Patek Philippe' });
+    expect((await get('page=1&sort=reference')).status).toBe(400);
+    expect((await get('page=1&status=perdido')).status).toBe(400);
+    expect((await get('page=0')).status).toBe(400);
+  });
+
+  it('tabla de fuentes y conversaciones: filtros y búsqueda en la base', async () => {
+    const get = (path: string, qs: string) => request(app).get(`/api/admin/${path}?${qs}`).set(auth(token));
+    const all = await get('sources', 'page=1&limit=5');
+    expect(all.status).toBe(200);
+    expect(all.body.data).toHaveProperty('pending');
+    expect(all.body.data.activity).toEqual({ running: false, reading: null, processing: null });
+    const { facets, total } = all.body.data;
+    expect(Object.values(facets.status as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(total);
+    const [channel] = Object.keys(facets.channel);
+    const byChannel = await get('sources', `page=1&limit=100&channel=${encodeURIComponent(channel)}&sort=title&dir=asc`);
+    expect(byChannel.body.data.total).toBe(facets.channel[channel]);
+    const titles = byChannel.body.data.items.map((s: { title: string }) => s.title.toLowerCase());
+    for (const s of byChannel.body.data.items) expect(s.channel).toBe(channel);
+    expect(titles.length).toBeGreaterThan(0);
+    const word = byChannel.body.data.items[0].title.split(' ')[0].toUpperCase();
+    const found = await get('sources', `page=1&q=${encodeURIComponent(word)}`);
+    expect(found.body.data.total).toBeGreaterThan(0);
+    expect((await get('sources', 'page=1&q=%25_')).body.data.total).toBe(0);
+    const pending = await get('sources', 'page=1&status=pending,error&sort=publishedAt');
+    for (const s of pending.body.data.items) expect(['pending', 'error']).toContain(s.status);
+    expect((await get('sources', 'page=1&kind=fax')).status).toBe(400);
+    const p2 = await get('sources', 'page=2&limit=2');
+    expect(p2.body.data.items[0].id).not.toBe((await get('sources', 'page=1&limit=2')).body.data.items[0].id);
+    await say('Hola, busco un Speedmaster');
+    const convs = await get('conversations', 'page=1&limit=5&sort=title&dir=asc');
+    expect(convs.status).toBe(200);
+    expect(convs.body.data.items.length).toBeGreaterThan(0);
+    expect(convs.body.data.items[0]).toHaveProperty('messageCount');
+  });
+
   it('rechaza cursores y límites inválidos', async () => {
     expect((await request(app).get('/api/admin/notes?cursor=basura').set(auth(token))).status).toBe(400);
     expect((await request(app).get('/api/admin/notes?limit=1000').set(auth(token))).status).toBe(400);

@@ -22,3 +22,6 @@ export interface SiteInfo {
   /** Dirección pública configurada (PUBLIC_URL); null usa la del navegador. */
   publicUrl: string | null;
 }
+
+/** Cuántas filas hay de cada valor de un filtro de tabla: { status: { pending: 3, error: 1 } }. */
+export type Facets = Record<string, Record<string, number>>;
