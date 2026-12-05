@@ -6,6 +6,32 @@ import type { ScrapedItem } from './youtube.js';
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+const isoDay = (ms: number) => (ms > Date.UTC(2010, 0, 1) && ms < Date.now() + 864e5 ? new Date(ms).toISOString().slice(0, 10) : null);
+
+/** Fecha de un video de TikTok: los primeros 32 bits de su id son los segundos Unix de la publicación. */
+export function tiktokDate(url: string): string | null {
+  const id = url.match(/\/video\/(\d{15,})/)?.[1];
+  return id ? isoDay(Number(BigInt(id) >> 32n) * 1000) : null;
+}
+
+const IG_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const IG_EPOCH = 1314220021721;
+
+/**
+ * Fecha de un post de Instagram: el código del enlace (/p/<código>/) es el id del post en base 64 y los
+ * bits altos del id son los milisegundos desde la época de Instagram (agosto de 2011).
+ */
+export function instagramDate(url: string): string | null {
+  const code = url.match(/\/(?:p|reel|reels|tv)\/([\w-]{11})(?:[/?#]|$)/)?.[1];
+  if (!code) return null;
+  let id = 0n;
+  for (const ch of code) id = id * 64n + BigInt(IG_ALPHABET.indexOf(ch));
+  return isoDay(Number(id >> 23n) + IG_EPOCH);
+}
+
+/** La fecha que se puede saber de una URL de Instagram o TikTok sin pedir nada. */
+export const socialDate = (url: string) => (/tiktok\.com/.test(url) ? tiktokDate(url) : /instagram\.com/.test(url) ? instagramDate(url) : null);
+
 /** Texto público de un post de Instagram (la leyenda viene en og:description). */
 export async function instagramPost(url: string): Promise<ScrapedItem> {
   const html = await fetchPublic(url);
@@ -14,14 +40,14 @@ export async function instagramPost(url: string): Promise<ScrapedItem> {
   // Formato típico: '123 likes, 4 comments - usuario on 3 de mayo de 2026: "leyenda"'
   const caption = description.match(/:\s*"([\s\S]*)"\s*\.?$/)?.[1] ?? description;
   const title = meta(html, 'og:title') ?? 'Post de Instagram';
-  return { url, title: clean(title).slice(0, 180), publishedAt: null, content: caption.trim() };
+  return { url, title: clean(title).slice(0, 180), publishedAt: instagramDate(url), content: caption.trim() };
 }
 
 /** Leyenda de un video de TikTok (oEmbed público, sin clave). */
 export async function tiktokVideo(url: string): Promise<ScrapedItem> {
   const json = JSON.parse(await fetchPublic(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, { accept: 'application/json' })) as { title?: string; author_name?: string };
   if (!json.title) throw new Error('TikTok no devolvió la leyenda del video');
-  return { url, title: `${json.author_name ?? 'TikTok'}: ${clean(json.title).slice(0, 140)}`, publishedAt: null, content: json.title };
+  return { url, title: `${json.author_name ?? 'TikTok'}: ${clean(json.title).slice(0, 140)}`, publishedAt: tiktokDate(url), content: json.title };
 }
 
 const profileUrl = (platform: 'instagram' | 'tiktok', handle: string) =>

@@ -7,10 +7,10 @@ import { refreshDigestIfStale } from './expert/learning.js';
 import { currentEngine } from './expert/index.js';
 import { sleep } from './scrape/http.js';
 import { indexLater, indexSource } from './memory.js';
-import { instagramPost, socialProfile, tiktokVideo } from './scrape/social.js';
+import { instagramPost, socialDate, socialProfile, tiktokVideo } from './scrape/social.js';
 import { config } from '../config.js';
 import { liveEvents } from './events.js';
-import { listYoutubeFeed, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, youtubeVideoPages, type ChannelVideo, type ScrapedItem, type VideoSort } from './scrape/youtube.js';
+import { listYoutubeFeed, resolveYoutubeChannel, youtubePublishDate, youtubeVideo, youtubeVideoId, youtubeVideoPages, type ChannelVideo, type ScrapedItem, type VideoSort } from './scrape/youtube.js';
 
 async function saveItems(kind: SourceKind, channelName: string | null, items: ScrapedItem[]) {
   let created = 0;
@@ -100,8 +100,19 @@ export async function syncChannel(channel: Channel) {
       }
       const found = await newYoutubeVideos(channel.externalId!, { videos: config.youtube.videosPerChannel, shorts: config.youtube.shortsPerChannel, batch: config.youtube.newPerSync, sort: config.youtube.sort });
       note = found.note;
+      // El feed RSS trae la fecha exacta de los últimos 15: sirve si la página de alguno no la muestra.
+      const feedDates = new Map<string, string>();
+      if (found.videos.some((v) => !v.publishedAt || v.publishedApprox)) {
+        try {
+          for (const f of await listYoutubeFeed(channel.externalId!)) if (f.publishedAt) feedDates.set(f.videoId, f.publishedAt);
+        } catch {
+          // Sin feed quedan la fecha de la página o la aproximada del listado.
+        }
+      }
       const items: ScrapedItem[] = [];
-      for (const v of found.videos) {
+      for (const listed of found.videos) {
+        const exact = feedDates.get(listed.videoId);
+        const v = exact ? { ...listed, publishedAt: exact, publishedApprox: false } : listed;
         // Se lee la página de cada uno (descripción completa, vistas, duración); si no responde, quedan
         // los datos del listado y Gemini igual mira el video al procesar.
         items.push(await youtubeVideo(v.videoId, { ...v, title: v.title || v.videoId }));
@@ -182,6 +193,39 @@ export async function processPending(max = 20) {
   return notes;
 }
 
+/**
+ * Completa la fecha de publicación de las fuentes que no la tienen: en YouTube la lee de la página del
+ * video (de a pocas y con pausa) y en TikTok e Instagram la saca del id del enlace, sin pedir nada.
+ */
+export async function backfillPublishedDates(opts: { limit?: number; concurrency?: number; pauseMs?: number } = {}) {
+  const sources = await Source.findAll({
+    where: { publishedAt: null, url: { [Op.ne]: null } },
+    order: [['createdAt', 'DESC']],
+    ...(opts.limit ? { limit: opts.limit } : {}),
+  });
+  let filled = 0;
+  let failed = 0;
+  const queue = [...sources];
+  const worker = async () => {
+    for (let s = queue.shift(); s; s = queue.shift()) {
+      const videoId = s.kind === 'youtube' ? youtubeVideoId(s.url!) : null;
+      let date: string | null = null;
+      try {
+        date = videoId ? await youtubePublishDate(videoId) : socialDate(s.url!);
+      } catch {
+        failed++;
+      }
+      if (date) {
+        await s.update({ publishedAt: date });
+        filled++;
+      }
+      if (videoId) await sleep(opts.pauseMs ?? 1000);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 2) }, worker));
+  return { checked: sources.length, filled, failed };
+}
+
 let running = false;
 
 export async function syncAll() {
@@ -190,6 +234,13 @@ export async function syncAll() {
   activityChanged();
   try {
     const channels = await Channel.findAll({ where: { active: true } });
+    // De paso se completan de a poco las fechas que faltan en fuentes ya guardadas.
+    try {
+      const dates = await backfillPublishedDates({ limit: 30 });
+      if (dates.filled) console.log(`[sync] ${dates.filled} fechas de publicación completadas`);
+    } catch (err) {
+      console.warn('[sync] no se pudieron completar fechas:', (err as Error).message);
+    }
     let created = 0;
     for (const c of channels) created += (await syncChannel(c)).created;
     const notes = await processPending();

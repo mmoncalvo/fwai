@@ -17,6 +17,7 @@ El código está en inglés: nombres de archivos, variables, tipos, tablas y col
 - `npm test` — pruebas de la API (vitest + supertest, SQLite temporal); `npm run test:pg` contra Postgres
 - `npm run db:seed` — carga los datos de ejemplo **solo si la base está vacía** (si tiene datos no toca nada; es seguro en el build de Render). `npm run db:seed -- --force` (o `SEED_FORCE=1`) **borra la base** y la vuelve a cargar (admin, 44 relojes con fotos, fuentes y notas demo, y los canales de Ferlazzo Watches, CRM Jewelers y Ariel Joyería)
 - `npm run sources:sync` — lee los canales activos (vista pública) y procesa las fuentes nuevas con la IA
+- `npm run sources:dates` — completa la fecha de publicación de las fuentes que no la tienen (YouTube desde la página del video; TikTok e Instagram desde el id del enlace). Cada sincronización ya completa hasta 30
 
 Correr `npm run lint` y `npm test` antes de cada commit.
 

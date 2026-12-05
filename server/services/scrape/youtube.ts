@@ -8,7 +8,57 @@ export interface ScrapedItem {
   url: string;
   title: string;
   publishedAt: string | null;
+  /** true si la fecha salió del texto relativo del listado ("hace 3 años") y no de la página del video. */
+  publishedApprox?: boolean;
   content: string;
+}
+
+const UNITS: [RegExp, 's' | 'min' | 'h' | 'd' | 'w' | 'mo' | 'y'][] = [
+  [/^(segundos?|seconds?|secs?)$/, 's'],
+  [/^(minutos?|minutes?|mins?)$/, 'min'],
+  [/^(horas?|hours?|hrs?)$/, 'h'],
+  [/^(d[ií]as?|days?)$/, 'd'],
+  [/^(semanas?|weeks?)$/, 'w'],
+  [/^(mes|meses|months?)$/, 'mo'],
+  [/^(a[ñn]os?|years?)$/, 'y'],
+];
+
+/**
+ * Fecha aproximada (AAAA-MM-DD) desde el texto relativo que muestra YouTube en los listados, en español
+ * o inglés: "hace 3 años", "Emitido hace 2 semanas", "Streamed 1 month ago", "hace un día". Sin "hace"
+ * ni "ago" devuelve null, para no confundir otros textos con números.
+ */
+export function relativeDate(value: string | null | undefined, now = new Date()): string | null {
+  if (!value) return null;
+  const t = value.toLowerCase().normalize('NFC');
+  const m = t.match(/\bhace\s+(\d+|una?)\s+([a-zñí]+)/) ?? t.match(/(\d+|an?|one)\s+([a-z]+)\s+ago\b/);
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+  const unit = UNITS.find(([re]) => re.test(m[2]))?.[1];
+  if (!unit) return null;
+  const d = new Date(now.getTime());
+  if (unit === 'y') d.setUTCFullYear(d.getUTCFullYear() - n);
+  else if (unit === 'mo') d.setUTCMonth(d.getUTCMonth() - n);
+  else d.setTime(d.getTime() - n * { s: 1e3, min: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[unit]);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Fecha exacta de publicación desde la página del video (microformat, JSON o metadatos de la página). */
+export function watchPageDate(html: string, player?: Json | null): string | null {
+  const micro = isObj(player?.microformat) && isObj(player.microformat.playerMicroformatRenderer) ? player.microformat.playerMicroformatRenderer : {};
+  const fromMicro = [micro.publishDate, micro.uploadDate].find((v): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v));
+  return (
+    fromMicro?.slice(0, 10) ??
+    html.match(/"(?:publishDate|uploadDate)":"(\d{4}-\d{2}-\d{2})/)?.[1] ??
+    html.match(/itemprop="(?:datePublished|uploadDate)" content="(\d{4}-\d{2}-\d{2})/)?.[1] ??
+    null
+  );
+}
+
+/** Solo la fecha exacta de un video, leyendo su página pública (para completar fuentes viejas). */
+export async function youtubePublishDate(videoId: string): Promise<string | null> {
+  const html = await fetchPublic(`https://www.youtube.com/watch?v=${videoId}`);
+  return watchPageDate(html, pageJson(html, 'ytInitialPlayerResponse'));
 }
 
 export async function resolveYoutubeChannel(handle: string): Promise<{ id: string; name: string | null }> {
@@ -28,8 +78,9 @@ export async function resolveYoutubeChannel(handle: string): Promise<{ id: strin
 export interface ChannelVideo {
   videoId: string;
   title: string;
-  /** Fecha exacta solo cuando viene del feed RSS; la pestaña Videos muestra fechas relativas. */
+  /** Exacta cuando viene del feed RSS; en la pestaña Videos, aproximada desde el texto relativo ("hace 3 años"). */
   publishedAt: string | null;
+  publishedApprox?: boolean;
   /** null cuando hay que leerla de la página del video. */
   description: string | null;
   kind?: VideoKind;
@@ -101,6 +152,11 @@ const text = (v: unknown): string => {
  * una ruta fija, porque YouTube cambia el anidado seguido. El token sale solo de continuationItemRenderer:
  * los chips de orden (Recientes, Populares) también traen tokens y no hay que seguirlos.
  */
+const approx = (label: string | null) => {
+  const publishedAt = relativeDate(label);
+  return publishedAt ? { publishedAt, publishedApprox: true } : { publishedAt: null };
+};
+
 export function parseVideoGrid(root: unknown): { videos: ChannelVideo[]; continuation: string | null } {
   const videos: ChannelVideo[] = [];
   const seen = new Set<string>();
@@ -112,7 +168,7 @@ export function parseVideoGrid(root: unknown): { videos: ChannelVideo[]; continu
     if (isObj(vr) && typeof vr.videoId === 'string') {
       if (!seen.has(vr.videoId)) {
         seen.add(vr.videoId);
-        videos.push({ videoId: vr.videoId, title: text(vr.title), publishedAt: null, description: null, kind: 'video', views: text(vr.viewCountText) || null, duration: text(vr.lengthText) || null });
+        videos.push({ videoId: vr.videoId, title: text(vr.title), ...approx(text(vr.publishedTimeText)), description: null, kind: 'video', views: text(vr.viewCountText) || null, duration: text(vr.lengthText) || null });
       }
       return;
     }
@@ -123,7 +179,7 @@ export function parseVideoGrid(root: unknown): { videos: ChannelVideo[]; continu
         const md = isObj(lv.metadata) && isObj(lv.metadata.lockupMetadataViewModel) ? lv.metadata.lockupMetadataViewModel : {};
         const parts = strings(md.metadata);
         const duration = strings(lv.contentImage).find((t) => /^\d+(:\d{2}){1,2}$/.test(t)) ?? null;
-        videos.push({ videoId: lv.contentId, title: text(md.title), publishedAt: null, description: null, kind: 'video', views: parts.find((t) => /vista|view/i.test(t)) ?? null, duration });
+        videos.push({ videoId: lv.contentId, title: text(md.title), ...approx(parts.find((t) => relativeDate(t)) ?? null), description: null, kind: 'video', views: parts.find((t) => /vista|view/i.test(t)) ?? null, duration });
       }
       return;
     }
@@ -142,7 +198,7 @@ export function parseVideoGrid(root: unknown): { videos: ChannelVideo[]; continu
     if (isObj(ri) && typeof ri.videoId === 'string') {
       if (!seen.has(ri.videoId)) {
         seen.add(ri.videoId);
-        videos.push({ videoId: ri.videoId, title: text(ri.headline), publishedAt: null, description: null, kind: 'short', views: text(ri.viewCountText) || null, duration: null });
+        videos.push({ videoId: ri.videoId, title: text(ri.headline), ...approx(text(ri.publishedTimeText)), description: null, kind: 'short', views: text(ri.viewCountText) || null, duration: null });
       }
       return;
     }
@@ -271,6 +327,7 @@ export async function youtubeVideo(videoId: string, hint?: Partial<ChannelVideo>
   let title = hint?.title ?? '';
   let description = hint?.description ?? '';
   let publishedAt = hint?.publishedAt ?? null;
+  let publishedApprox = Boolean(publishedAt && hint?.publishedApprox);
   let views: string | null = hint?.views ?? null;
   let duration: string | null = hint?.duration ?? null;
   const kind: VideoKind = hint?.kind ?? 'video';
@@ -279,7 +336,6 @@ export async function youtubeVideo(videoId: string, hint?: Partial<ChannelVideo>
     const html = await fetchPublic(`https://www.youtube.com/watch?v=${videoId}`);
     const player = pageJson(html, 'ytInitialPlayerResponse');
     const details = isObj(player?.videoDetails) ? player.videoDetails : {};
-    const micro = isObj(player?.microformat) && isObj(player.microformat.playerMicroformatRenderer) ? player.microformat.playerMicroformatRenderer : {};
     const meta = (k: string) => html.match(new RegExp(`<meta (?:name|property)="${k}" content="([^"]*)"`))?.[1];
     title = (typeof details.title === 'string' && details.title) || decodeEntities(meta('og:title') ?? meta('title') ?? '') || title || videoId;
     // og:description solo si no hay datos del reproductor: en un video sin descripción trae el texto genérico de YouTube.
@@ -287,7 +343,12 @@ export async function youtubeVideo(videoId: string, hint?: Partial<ChannelVideo>
     description = typeof details.shortDescription === 'string'
       ? details.shortDescription.trim() || description
       : description || (GENERIC_DESCRIPTION.test(ogDescription) ? '' : ogDescription);
-    publishedAt = (typeof micro.publishDate === 'string' ? micro.publishDate : typeof micro.uploadDate === 'string' ? micro.uploadDate : '').slice(0, 10) || html.match(/"uploadDate":"(\d{4}-\d{2}-\d{2})/)?.[1] || publishedAt;
+    // Si la página no trae la fecha (por ejemplo, YouTube pide verificar que no es un robot) queda la del listado.
+    const exact = watchPageDate(html, player);
+    if (exact) {
+      publishedAt = exact;
+      publishedApprox = false;
+    }
     if (typeof details.viewCount === 'string' && details.viewCount) views = `${Number(details.viewCount).toLocaleString('es-AR')} vistas`;
     const seconds = Number(details.lengthSeconds);
     if (seconds > 0) duration = formatSeconds(seconds);
@@ -300,11 +361,11 @@ export async function youtubeVideo(videoId: string, hint?: Partial<ChannelVideo>
     `Tipo: ${kind === 'short' ? 'Short (video vertical corto)' : 'Video'}`,
     views && `Vistas: ${views}`,
     duration && `Duración: ${duration}`,
-    publishedAt && `Publicado: ${publishedAt}`,
+    publishedAt && `Publicado: ${publishedApprox ? 'aprox. ' : ''}${publishedAt}`,
     keywords.length && `Palabras clave: ${keywords.join(', ')}`,
   ].filter(Boolean);
   const content = `${facts.join('\n')}\n\n${description ? `Descripción del video:\n${description}` : `Título: ${title}`}`;
-  return { url: `https://www.youtube.com/watch?v=${videoId}`, title: title || videoId, publishedAt, content };
+  return { url: `https://www.youtube.com/watch?v=${videoId}`, title: title || videoId, publishedAt, publishedApprox, content };
 }
 
 export const youtubeVideoId = (url: string) => url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/)?.[1] ?? null;

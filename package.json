@@ -13,6 +13,7 @@
     "test:pg": "TEST_POSTGRES=1 vitest run",
     "db:seed": "tsx scripts/seed.ts",
     "sources:sync": "tsx scripts/sync-sources.ts",
+    "sources:dates": "tsx scripts/backfill-dates.ts",
     "knowledge:index": "tsx scripts/reindex-memory.ts",
     "knowledge:digest": "tsx scripts/build-digest.ts",
     "chat:try": "tsx scripts/try-chat.ts"

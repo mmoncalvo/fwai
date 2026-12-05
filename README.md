@@ -80,6 +80,7 @@ test/                     API y experto demo (vitest + supertest, SQLite tempora
 | `npm test` | Pruebas (sin IA: usan el experto demo) |
 | `npm run db:seed` | Carga los datos de ejemplo si la base está vacía (`-- --force` la **borra** antes) |
 | `npm run sources:sync` | Lee los canales activos y procesa lo nuevo |
+| `npm run sources:dates` | Completa la fecha de publicación de las fuentes que no la tienen |
 | `npm run knowledge:digest` | Regenera el criterio aprendido de las fuentes |
 | `npm run chat:try -- salida.md` | Hace preguntas de prueba al experto con la IA real y guarda las respuestas |
 | `npm run knowledge:index` | Recalcula la memoria semántica (por ejemplo al cambiar `EMBEDDINGS_MODEL`) |
