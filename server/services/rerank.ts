@@ -63,6 +63,9 @@ export async function scorePairs(query: string, texts: string[]): Promise<number
   return out;
 }
 
+/** Contadores del proceso (para medir): reordenamientos pedidos, fallas y milisegundos acumulados. */
+export const rerankStats = { calls: 0, failures: 0, ms: 0 };
+
 /**
  * Reordena `items` por relevancia con la pregunta y devuelve los mejores `limit`.
  * Ante cualquier falla devuelve los primeros `limit` en el orden recibido.
@@ -70,16 +73,24 @@ export async function scorePairs(query: string, texts: string[]): Promise<number
 export async function rerank<T>(query: string, items: T[], textOf: (item: T) => string, limit: number): Promise<T[]> {
   const fallback = items.slice(0, limit);
   if (!config.rerank.enabled || items.length <= 1) return fallback;
+  const t0 = Date.now();
+  rerankStats.calls++;
   try {
     const scores = await scorePairs(query, items.map((i) => textOf(i).slice(0, config.rerank.maxChars)));
-    if (!scores || scores.length !== items.length || scores.some((x) => !Number.isFinite(x))) return fallback;
+    if (!scores || scores.length !== items.length || scores.some((x) => !Number.isFinite(x))) {
+      rerankStats.failures++;
+      return fallback;
+    }
     return items
       .map((item, i) => ({ item, score: scores[i], i }))
       .sort((a, b) => b.score - a.score || a.i - b.i)
       .slice(0, limit)
       .map((x) => x.item);
   } catch (err) {
+    rerankStats.failures++;
     console.warn('[rerank] falló, se usa el orden de la búsqueda:', (err as Error).message);
     return fallback;
+  } finally {
+    rerankStats.ms += Date.now() - t0;
   }
 }
