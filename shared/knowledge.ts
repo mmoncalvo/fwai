@@ -76,7 +76,7 @@ export interface SourceDTO {
 export interface SyncActivity {
   running: boolean;
   /** Canal que se está leyendo. */
-  reading: string | null;
+  reading: { id: string; name: string } | null;
   /** Fuentes de la tanda actual que ya procesó la IA, del total, y la que está en curso. */
   processing: { done: number; total: number; current?: string | null } | null;
 }

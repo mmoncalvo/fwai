@@ -5,12 +5,14 @@ import { config } from './config.js';
 import { apiRoutes } from './routes/index.js';
 import { ogRoutes, pageRoutes, type IndexHtml } from './routes/pages.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { wireLiveEvents } from './services/live.js';
 
 /**
  * Arma la app de Express con la API. server.ts le agrega Vite o los estáticos; con `indexHtml`
  * también sirve las páginas públicas de los relojes con sus metadatos para compartir.
  */
 export function createApp(opts: { indexHtml?: IndexHtml } = {}) {
+  wireLiveEvents();
   const app = express();
   app.disable('x-powered-by');
   if (!config.isProduction && !config.isTest) app.use(morgan('dev'));

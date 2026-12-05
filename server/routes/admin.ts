@@ -18,6 +18,10 @@ import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } f
 import { currentEngine } from '../services/expert/index.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
+import { liveEvents } from '../services/events.js';
+import { liveSnapshot } from '../services/live.js';
+import { openSse } from '../services/sse.js';
+import type { LiveEventType } from '../../shared/events.js';
 import { fold } from '../services/text.js';
 import { afterWhere, newestFirst, pageOf, pageParams, toKeysetPage } from '../services/pagination.js';
 
@@ -29,6 +33,28 @@ async function findOr404<T>(promise: Promise<T | null>, message: string): Promis
   if (!found) throw new HttpError(404, message);
   return found;
 }
+
+// ------------------------------------------------------------- eventos en vivo
+/**
+ * Flujo SSE con los cambios del admin (ver shared/events.ts). Primero manda `snapshot` con el estado
+ * actual y después cada evento del bus; los que llegan mientras se arma el snapshot se mandan después.
+ * Va con el token Bearer como el resto: la web lo lee con fetch, no con EventSource.
+ */
+adminRoutes.get('/events', async (req, res) => {
+  const stream = openSse(req, res);
+  const queued: { id: number; type: LiveEventType; data: unknown }[] = [];
+  let ready = false;
+  const off = liveEvents.subscribe((e) => (ready ? stream.send(e.type, e.data, e.id) : queued.push(e)));
+  stream.onClose(off);
+  try {
+    stream.send('snapshot', await liveSnapshot(), liveEvents.lastId);
+  } catch (err) {
+    console.warn('[live]', (err as Error).message);
+    return stream.close();
+  }
+  ready = true;
+  for (const e of queued.splice(0)) stream.send(e.type, e.data, e.id);
+});
 
 // ------------------------------------------------------------------ resumen
 adminRoutes.get('/overview', async (_req, res) => {

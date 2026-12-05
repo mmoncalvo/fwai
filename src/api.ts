@@ -4,6 +4,9 @@ import type { ApiResponse } from '@shared/types'
 const TOKEN_KEY = 'fwai.token'
 const BASE = import.meta.env.VITE_API_URL ?? ''
 
+/** URL completa de una ruta de la API (por ejemplo para leer un flujo con fetch). */
+export const apiUrl = (path: string) => `${BASE}/api${path}`
+
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY)

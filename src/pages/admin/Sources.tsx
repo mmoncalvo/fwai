@@ -32,17 +32,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useApi } from '@/hooks/useApi'
 import { usePaged } from '@/hooks/usePaged'
-import { usePolling } from '@/hooks/usePolling'
+import { useLiveResource, useSyncActivity } from '@/hooks/useLiveEvents'
 import { useTitle } from '@/hooks/useTitle'
 
 const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca')
 const STATUS_VARIANT = { pending: 'warning', processing: 'secondary', processed: 'success', error: 'destructive' } as const
-/** Cada cuánto se vuelve a pedir el listado: seguido mientras algo se procesa, de vez en cuando si no. */
-const LIVE_POLL_MS = 3_000
+/** Respaldo si se corta la conexión en vivo: se pide seguido mientras algo se procesa y de vez en cuando si no. */
+const BUSY_POLL_MS = 3_000
 const IDLE_POLL_MS = 30_000
 
 function Channels() {
-  const { data, error, loading, reload } = useApi<ChannelDTO[]>('/admin/channels')
+  const { data, error, loading, reload, refresh } = useApi<ChannelDTO[]>('/admin/channels')
+  // En vivo: la última lectura, el resultado y la cantidad de fuentes cambian solos al sincronizar.
+  useLiveResource(refresh, { events: ['channel.changed', 'stats.changed'], enabled: !loading })
+  const activity = useSyncActivity()
   const [platform, setPlatform] = useState<Platform>('youtube')
   const [handle, setHandle] = useState('')
   const [syncing, setSyncing] = useState<string | null>(null)
@@ -140,7 +143,13 @@ function Channels() {
                       </div>
                     </TableCell>
                     <TableCell className="hidden max-w-sm md:table-cell">
-                      <div className="text-sm">{dateTime(c.lastSyncedAt)}</div>
+                      {activity?.reading?.id === c.id ? (
+                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" /> Leyendo ahora…
+                        </div>
+                      ) : (
+                        <div className="text-sm">{dateTime(c.lastSyncedAt)}</div>
+                      )}
                       {c.lastError ? <div className="text-xs text-destructive">{c.lastError}</div> : c.lastResult && <div className="text-xs text-muted-foreground">{c.lastResult}</div>}
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
@@ -222,11 +231,16 @@ function SourcesList() {
   }
 
   const pending = list.extra?.pending ?? 0
-  const activity = list.extra?.activity
-  // Estados en vivo: el listado se actualiza solo, sin perder lo que ya está a la vista ("Ver más").
-  const live = !!busy || !!activity?.running || !!data?.some((s) => s.status === 'processing')
+  const activity = useSyncActivity(list.extra?.activity)
+  // Estados en vivo: cada cambio de una fuente llega por SSE y el listado se vuelve a pedir sin perder
+  // lo que ya está a la vista ("Ver más"). Sin conexión en vivo, polling de respaldo.
+  const busyNow = !!busy || !!activity?.running || !!data?.some((s) => s.status === 'processing')
   const { loadingMore } = list
-  usePolling(() => (loadingMore ? Promise.resolve() : reload()), loading ? null : live ? LIVE_POLL_MS : IDLE_POLL_MS)
+  useLiveResource(() => (loadingMore ? Promise.resolve() : reload()), {
+    events: ['source.changed', 'stats.changed'],
+    fallbackMs: busyNow ? BUSY_POLL_MS : IDLE_POLL_MS,
+    enabled: !loading,
+  })
 
   return (
     <div className="grid gap-4">
@@ -250,7 +264,7 @@ function SourcesList() {
           <div className="min-w-0">
             <div>
               {activity.reading
-                ? `Leyendo el canal ${activity.reading}…`
+                ? `Leyendo el canal ${activity.reading.name}…`
                 : activity.processing
                   ? `Procesando fuentes con la IA: ${activity.processing.done} de ${activity.processing.total}`
                   : 'Sincronizando canales…'}

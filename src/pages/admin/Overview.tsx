@@ -6,6 +6,7 @@ import LoadingRows from '@/components/LoadingRows'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useApi } from '@/hooks/useApi'
+import { useLiveResource } from '@/hooks/useLiveEvents'
 import { useTitle } from '@/hooks/useTitle'
 
 interface OverviewData {
@@ -25,7 +26,9 @@ const ENGINE_LABEL = { gemini: 'Gemini (Google AI Studio, capa gratuita)', claud
 
 export default function Overview() {
   useTitle('Resumen')
-  const { data, error, loading } = useApi<OverviewData>('/admin/overview')
+  const { data, error, loading, refresh } = useApi<OverviewData>('/admin/overview')
+  // Contadores en vivo (fuentes, pendientes, canales activos) al sincronizar o procesar.
+  useLiveResource(refresh, { events: ['stats.changed', 'channel.changed'], debounceMs: 1_000, fallbackMs: 60_000, enabled: !loading })
   const stats = data
     ? [
         { label: 'Relojes disponibles', value: data.watches, icon: Watch, to: '/admin/stock' },

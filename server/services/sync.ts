@@ -9,6 +9,7 @@ import { sleep } from './scrape/http.js';
 import { indexLater, indexSource } from './memory.js';
 import { instagramPost, socialProfile, tiktokVideo } from './scrape/social.js';
 import { config } from '../config.js';
+import { liveEvents } from './events.js';
 import { listYoutubeFeed, resolveYoutubeChannel, youtubeVideo, youtubeVideoId, youtubeVideoPages, type ChannelVideo, type ScrapedItem, type VideoSort } from './scrape/youtube.js';
 
 async function saveItems(kind: SourceKind, channelName: string | null, items: ScrapedItem[]) {
@@ -29,8 +30,15 @@ async function saveItems(kind: SourceKind, channelName: string | null, items: Sc
 const activity: SyncActivity = { running: false, reading: null, processing: null };
 
 export function syncActivity(): SyncActivity {
-  return { ...activity, running: running || activity.reading !== null || activity.processing !== null, processing: activity.processing && { ...activity.processing } };
+  return {
+    running: running || activity.reading !== null || activity.processing !== null,
+    reading: activity.reading && { ...activity.reading },
+    processing: activity.processing && { ...activity.processing },
+  };
 }
+
+/** Avisa en vivo cada cambio de la actividad (lo muestran Fuentes y Canales). */
+const activityChanged = () => liveEvents.publish('sync.activity', syncActivity());
 
 const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`;
 
@@ -79,7 +87,8 @@ export async function newYoutubeVideos(channelId: string, opts: { videos: number
 }
 
 export async function syncChannel(channel: Channel) {
-  activity.reading = channel.name ?? channel.handle;
+  activity.reading = { id: channel.id, name: channel.name ?? channel.handle };
+  activityChanged();
   try {
     let created = 0;
     let note: string | null = null;
@@ -113,6 +122,7 @@ export async function syncChannel(channel: Channel) {
     return { created: 0, note: (err as Error).message };
   } finally {
     activity.reading = null;
+    activityChanged();
   }
 }
 
@@ -149,11 +159,13 @@ export async function processPending(max = 20) {
   const progress = activity.processing ?? { done: 0, total: 0 };
   progress.total += pending.length;
   activity.processing = progress;
+  activityChanged();
   let notes = 0;
   let handled = 0;
   try {
     for (const [i, s] of pending.entries()) {
       progress.current = s.title;
+      activityChanged();
       notes += await extractSource(s);
       progress.done++;
       handled++;
@@ -164,6 +176,7 @@ export async function processPending(max = 20) {
     progress.total -= pending.length - handled;
     progress.current = null;
     if (progress.done >= progress.total) activity.processing = null;
+    activityChanged();
   }
   return notes;
 }
@@ -173,6 +186,7 @@ let running = false;
 export async function syncAll() {
   if (running) return null;
   running = true;
+  activityChanged();
   try {
     const channels = await Channel.findAll({ where: { active: true } });
     let created = 0;
@@ -184,6 +198,7 @@ export async function syncAll() {
     return { channels: channels.length, created, notes };
   } finally {
     running = false;
+    activityChanged();
   }
 }
 

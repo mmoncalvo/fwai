@@ -29,6 +29,8 @@ import LoadingRows from '@/components/LoadingRows'
 import { initials, isActive, MENU, MENU_GROUPS } from './nav'
 import { HeaderUserMenu, UserMenuItems } from './UserMenu'
 import { AdminBreadcrumb, BreadcrumbProvider } from './AdminBreadcrumb'
+import LiveIndicator from './LiveIndicator'
+import { LiveEventsProvider } from '@/context/LiveEventsContext'
 
 function AppSidebar() {
   const { me } = useAuth()
@@ -119,32 +121,35 @@ export default function AppShell() {
     }
   }
   return (
-    <BreadcrumbProvider>
-      <SidebarProvider open={sidebarOpen} onOpenChange={onSidebarChange}>
-        <AppSidebar />
-        <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-            <AdminBreadcrumb />
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <Button variant="ghost" size="sm" asChild className="gap-1.5">
-                <Link to="/">
-                  <ExternalLink className="size-4" /> <span className="hidden sm:inline">Ver el chat</span>
-                </Link>
-              </Button>
-              <ThemeToggle className="hidden sm:inline-flex" />
-              <HeaderUserMenu />
+    <LiveEventsProvider>
+      <BreadcrumbProvider>
+        <SidebarProvider open={sidebarOpen} onOpenChange={onSidebarChange}>
+          <AppSidebar />
+          <SidebarInset className="min-w-0">
+            <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
+              <SidebarTrigger className="-ml-1" />
+              <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+              <AdminBreadcrumb />
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                <LiveIndicator />
+                <Button variant="ghost" size="sm" asChild className="gap-1.5">
+                  <Link to="/">
+                    <ExternalLink className="size-4" /> <span className="hidden sm:inline">Ver el chat</span>
+                  </Link>
+                </Button>
+                <ThemeToggle className="hidden sm:inline-flex" />
+                <HeaderUserMenu />
+              </div>
+            </header>
+            {/* SidebarInset ya es el <main> de la página */}
+            <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 md:p-6 lg:p-8">
+              <Suspense fallback={<LoadingRows rows={6} />}>
+                <Outlet />
+              </Suspense>
             </div>
-          </header>
-          {/* SidebarInset ya es el <main> de la página */}
-          <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 md:p-6 lg:p-8">
-            <Suspense fallback={<LoadingRows rows={6} />}>
-              <Outlet />
-            </Suspense>
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
-    </BreadcrumbProvider>
+          </SidebarInset>
+        </SidebarProvider>
+      </BreadcrumbProvider>
+    </LiveEventsProvider>
   )
 }
