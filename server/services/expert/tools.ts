@@ -91,7 +91,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'recommend_watches',
     description:
-      'Muestra a la persona tarjetas con fotos de 1 a 3 relojes del stock (por id). Usalo solo cuando ya entendiste qué busca y en el mismo turno explicá por qué cada uno encaja.',
+      'Muestra a la persona tarjetas con foto, precio y ficha de 1 a 3 relojes del stock (por id). Llamalo SIEMPRE que propongas o nombres como opción un reloj del stock, aunque sea uno solo: nunca lo describas solo con texto. Lo que escribas antes de llamarlo aparece arriba de las tarjetas (por qué encajan); lo que escribas después aparece debajo (una pregunta o invitación a seguir, si corresponde).',
     parameters: { type: 'object', properties: { watchIds: { ...stringArray, minItems: 1, maxItems: 3 } }, required: ['watchIds'] },
   },
 ];
@@ -108,6 +108,8 @@ export const TOOL_STATUS: Record<string, string> = {
 export interface TurnState {
   profile: BuyerProfile;
   recommended: WatchDTO[];
+  /** Ids de relojes que el experto miró en este turno (búsquedas y fichas): ayudan a reconocer cuál nombró. */
+  seen?: Set<string>;
   onWatches: (watches: WatchDTO[]) => void;
   onProfile: (profile: BuyerProfile) => void;
 }
@@ -134,6 +136,7 @@ export async function runTool(name: string, input: unknown, state: TurnState): P
       const parsed = searchStockInput.safeParse(input);
       if (!parsed.success) return fail('INVALID_INPUT');
       const rows = await searchStock({ ...parsed.data, limit: 12 });
+      for (const w of rows) state.seen?.add(w.id);
       return { content: JSON.stringify({ count: rows.length, watches: rows.map(brief) }) };
     }
     case 'get_watch': {
@@ -141,6 +144,7 @@ export async function runTool(name: string, input: unknown, state: TurnState): P
       if (!parsed.success) return fail('INVALID_INPUT');
       const w = await Watch.findByPk(parsed.data.watchId);
       if (!w) return fail('No existe un reloj con ese id');
+      state.seen?.add(w.id);
       const { images, ...rest } = toWatchDTO(w);
       return { content: JSON.stringify({ ...rest, photos: images.length }) };
     }

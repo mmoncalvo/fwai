@@ -28,6 +28,8 @@ for (const [i, question] of QUESTIONS.entries()) {
       if (e.type === 'status') tools.push(e.text);
       if (e.type === 'watches') watches.push(...e.watches.map((w) => `${w.brand} ${w.model} (USD ${w.priceUsd})`));
       if (e.type === 'text') answer += e.text;
+      // El texto final ya ubicado: arriba de las tarjetas y debajo.
+      if (e.type === 'done' && e.content !== undefined) answer = [e.content, e.followUp ? `**[tarjetas]**\n\n${e.followUp}` : watches.length ? '**[tarjetas]**' : ''].filter(Boolean).join('\n\n');
     });
   } catch (err) {
     error = (err as Error).message;

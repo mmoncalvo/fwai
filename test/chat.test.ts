@@ -79,6 +79,11 @@ describe('experto de demostración', () => {
     const saved = await request(app).get(`/api/chat/${session.id}`).set('x-visitor-token', session.visitorToken);
     expect(saved.body.data.messages).toHaveLength(6);
     expect(saved.body.data.messages[5].watches.length).toBe(cards.watches.length);
+    // La explicación va arriba de las tarjetas y la pregunta para seguir, debajo
+    const done = third.at(-1) as Extract<ChatStreamEvent, { type: 'done' }>;
+    expect(done.content).toMatch(/opciones del stock/);
+    expect(done.followUp).toMatch(/\?$/);
+    expect(saved.body.data.messages[5]).toMatchObject({ content: done.content, followUp: done.followUp });
   });
 
   it('no deja seguir una conversación ajena', async () => {

@@ -9,7 +9,7 @@ import { toWatchDTO } from '../services/watches.js';
 import { config } from '../config.js';
 import { currentEngine, runExpertTurn } from '../services/expert/index.js';
 import { geminiTranscribe } from '../services/expert/gemini.js';
-import type { ChatStreamEvent, ConversationDTO } from '../../shared/chat.js';
+import { splitReply, type ChatStreamEvent, type ConversationDTO } from '../../shared/chat.js';
 
 export const chatRoutes = Router();
 
@@ -67,7 +67,7 @@ chatRoutes.get('/:id', async (req, res) => {
     messages: messages.map((m) => ({
       id: m.id,
       role: m.role,
-      content: m.content,
+      ...(m.role === 'assistant' ? splitReply(m.content) : { content: m.content, followUp: '' }),
       watches: (m.watchIds ?? []).map((id) => byId.get(id)).filter((w) => !!w),
       createdAt: (m.get('createdAt') as Date).toISOString(),
     })),

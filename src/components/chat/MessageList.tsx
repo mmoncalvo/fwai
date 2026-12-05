@@ -6,6 +6,8 @@ import { Markdown } from '@/lib/markdown'
 import { cn } from '@/lib/utils'
 
 export type UiMessage = Pick<ChatMessageDTO, 'role' | 'content' | 'watches'> & {
+  /** Texto debajo de las tarjetas: invita a seguir la charla. */
+  followUp?: string
   key: string
   pending?: boolean
   status?: string | null
@@ -35,6 +37,11 @@ export default function MessageList({ messages, onOpenWatch }: { messages: UiMes
               {m.pending && m.status && <p className="text-shimmer text-sm">{m.status}</p>}
               {m.error && <p className={cn('rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive')}>{m.error}</p>}
               {m.watches.length > 0 && <WatchCarousel watches={m.watches} onOpenWatch={onOpenWatch} />}
+              {m.followUp ? (
+                <div className="text-[15px] leading-relaxed">
+                  <Markdown text={m.followUp} />
+                </div>
+              ) : null}
             </div>
           </div>
         ),

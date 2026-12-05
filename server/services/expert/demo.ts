@@ -86,15 +86,23 @@ export async function demoTurn(turn: ExpertTurn, state: TurnState): Promise<stri
     if (!picks.length) {
       reply = 'Con ese presupuesto y estilo no tengo nada en stock ahora. ¿Querés que ampliemos un poco el presupuesto o probemos otro estilo?';
     } else {
-      await runTool('recommend_watches', { watchIds: picks.map((w) => w.id) }, state);
       const styleText = p.styles?.length ? p.styles.map((s) => STYLE_LABELS[s].toLowerCase()).join(', ') : 'lo que me contaste';
       reply =
         `Con lo que me contaste (${styleText}${p.budgetMaxUsd ? `, hasta ${formatUsd(p.budgetMaxUsd)}` : ''}), estas son las opciones del stock que mejor encajan:\n\n` +
-        picks.map((w) => `- **${w.brand} ${w.model}** (${w.reference}), ${formatUsd(w.priceUsd)}: ${w.highlights[0] ?? w.description.split('. ')[0]}.`).join('\n') +
-        '\n\n¿Querés que te cuente más de alguno?';
+        picks.map((w) => `- **${w.brand} ${w.model}** (${w.reference}), ${formatUsd(w.priceUsd)}: ${w.highlights[0] ?? w.description.split('. ')[0]}.`).join('\n');
+      // Primero la explicación, después las tarjetas y debajo la pregunta para seguir.
+      streamText(turn, reply);
+      await runTool('recommend_watches', { watchIds: picks.map((w) => w.id) }, state);
+      const followUp = '¿Querés que te cuente más de alguno, o vemos otras opciones?';
+      streamText(turn, followUp);
+      return `${reply}\n\n${followUp}`;
     }
   }
-  // Simula el streaming en trozos cortos.
-  for (const chunk of reply.match(/.{1,24}(\s|$)/gs) ?? [reply]) turn.emit({ type: 'text', text: chunk });
+  streamText(turn, reply);
   return reply;
+}
+
+/** Simula el streaming en trozos cortos. */
+function streamText(turn: ExpertTurn, text: string) {
+  for (const chunk of text.match(/.{1,24}(\s|$)/gs) ?? [text]) turn.emit({ type: 'text', text: chunk });
 }

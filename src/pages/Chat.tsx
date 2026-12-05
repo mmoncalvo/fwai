@@ -92,7 +92,7 @@ export default function Chat() {
     if (!saved) return
     fetchConversation(saved)
       .then((c) => {
-        setMessages(c.messages.map((m) => ({ key: nextKey(), role: m.role, content: m.content, watches: m.watches })))
+        setMessages(c.messages.map((m) => ({ key: nextKey(), role: m.role, content: m.content, followUp: m.followUp, watches: m.watches })))
         setProfile(c.profile ?? {})
       })
       .catch(() => {
@@ -124,7 +124,8 @@ export default function Chat() {
             patch((m) => ({ ...m, status: e.text }))
             break
           case 'text':
-            patch((m) => ({ ...m, content: m.content + e.text, status: null }))
+            // Lo que llega después de las tarjetas va debajo de ellas.
+            patch((m) => (m.watches.length ? { ...m, followUp: (m.followUp ?? '') + e.text, status: null } : { ...m, content: m.content + e.text, status: null }))
             break
           case 'watches':
             patch((m) => ({ ...m, watches: [...m.watches, ...e.watches.filter((w) => !m.watches.some((x) => x.id === w.id))] }))
@@ -136,6 +137,8 @@ export default function Chat() {
             patch((m) => ({ ...m, error: e.error }))
             break
           case 'done':
+            // El servidor manda el texto final ya ubicado (por ejemplo, si agregó tarjetas que faltaban).
+            if (e.content !== undefined) patch((m) => ({ ...m, content: e.content ?? '', followUp: e.followUp ?? '' }))
             break
         }
       }

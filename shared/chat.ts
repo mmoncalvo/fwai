@@ -18,6 +18,8 @@ export interface ChatMessageDTO {
   id: number;
   role: 'user' | 'assistant';
   content: string;
+  /** Texto que va debajo de las tarjetas (una pregunta o invitación a seguir). */
+  followUp: string;
   watches: WatchDTO[];
   createdAt: string;
 }
@@ -37,5 +39,22 @@ export type ChatStreamEvent =
   | { type: 'text'; text: string }
   | { type: 'watches'; watches: WatchDTO[] }
   | { type: 'profile'; profile: BuyerProfile }
-  | { type: 'done'; messageId: number }
+  /** Cierre del turno con el texto final ya ubicado: arriba de las tarjetas y debajo (followUp). */
+  | { type: 'done'; messageId: number; content?: string; followUp?: string }
   | { type: 'error'; error: string };
+
+/**
+ * Una respuesta del experto se guarda como un solo texto: lo de arriba de las tarjetas y lo de
+ * debajo separados por esta marca.
+ */
+export const CARDS_MARK = '\n\n<!-- tarjetas -->\n\n';
+
+export function joinReply(content: string, followUp: string) {
+  return followUp ? `${content}${CARDS_MARK}${followUp}` : content;
+}
+
+export function splitReply(text: string): { content: string; followUp: string } {
+  const i = text.indexOf(CARDS_MARK);
+  if (i < 0) return { content: text, followUp: '' };
+  return { content: text.slice(0, i).trim(), followUp: text.slice(i + CARDS_MARK.length).trim() };
+}

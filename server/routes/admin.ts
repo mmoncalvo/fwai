@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { col, fn, Op, where as sqlWhere, type WhereOptions } from 'sequelize';
 import { z } from 'zod';
+import { CARDS_MARK } from '../../shared/chat.js';
 import { Channel, ChatMessage, Conversation, KnowledgeNote, Source, Watch } from '../models/index.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -497,6 +498,6 @@ adminRoutes.get('/conversations/:id', async (req, res) => {
     engine: c.engine,
     profile: c.profile,
     recommended: watches.map(toWatchDTO),
-    messages: messages.map((m) => ({ id: m.id, role: m.role, content: m.content, watchIds: m.watchIds, createdAt: (m.get('createdAt') as Date).toISOString() })),
+    messages: messages.map((m) => ({ id: m.id, role: m.role, content: m.content.replace(CARDS_MARK, '\n\n'), watchIds: m.watchIds, createdAt: (m.get('createdAt') as Date).toISOString() })),
   });
 });
