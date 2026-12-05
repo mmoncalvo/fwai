@@ -6,6 +6,7 @@ dist/
 coverage/
 /data/uploads/
 /data/images/candidates/
+database.sqlite
 database.sqlite-journal
 .env.bak-*
 /data/images/candidates-more/
