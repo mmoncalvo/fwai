@@ -1,7 +1,7 @@
 // Instagram y TikTok por su vista pública. Sin sesión estas redes muestran muy poco y cambian
 // seguido, así que todo es "best effort": si no hay datos se informa el motivo y se puede pegar
 // el texto a mano desde el admin.
-import { fetchPublic, finalUrl, meta, sleep } from './http.js';
+import { fetchBinary, fetchPublic, finalUrl, meta, sleep } from './http.js';
 import type { ScrapedItem } from './youtube.js';
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -79,7 +79,7 @@ export function socialUser(platform: 'instagram' | 'tiktok', handle: string): st
 }
 
 interface TiktokEmbedState {
-  source?: { data?: Record<string, { isError?: boolean; userInfo?: { nickname?: string; uniqueId?: string }; videoList?: { id: string; desc?: string; privateItem?: boolean }[] }> };
+  source?: { data?: Record<string, { isError?: boolean; userInfo?: { nickname?: string; uniqueId?: string }; videoList?: { id: string; desc?: string; privateItem?: boolean; playAddr?: string }[] }> };
 }
 
 /**
@@ -156,4 +156,42 @@ export async function socialProfile(platform: 'instagram' | 'tiktok', handle: st
   }
   const note = found === 0 ? `${label} no mostró publicaciones de @${user} sin iniciar sesión` : null;
   return { name, items, note, errors };
+}
+
+/** Un video (o la imagen de un post sin video) para que la IA lo mire. */
+export interface SocialMedia {
+  data: Buffer;
+  mimeType: string;
+  kind: 'video' | 'image';
+}
+
+/**
+ * Baja el video de un post de TikTok o Instagram. Las direcciones del archivo vencen en pocas horas, así
+ * que se piden recién al procesar: en TikTok salen del embed del perfil (solo los últimos 10 videos),
+ * en Instagram de la página pública del post (y si el post no es un video, su imagen).
+ */
+export async function socialMedia(link: string): Promise<SocialMedia> {
+  if (/tiktok\.com/.test(link)) {
+    const url = await expandTiktok(link);
+    const user = socialUser('tiktok', url);
+    const id = url.match(/\/video\/(\d{8,})/)?.[1];
+    if (!user || !id) throw new Error('No reconozco el video de TikTok');
+    const video = (await tiktokProfile(user)).videos.find((v) => v.id === id);
+    if (!video?.playAddr) throw new Error('TikTok solo deja ver los últimos 10 videos de la cuenta sin iniciar sesión');
+    const file = await fetchBinary(video.playAddr, { referer: 'https://www.tiktok.com/' });
+    return { ...file, mimeType: file.mimeType.startsWith('video/') ? file.mimeType : 'video/mp4', kind: 'video' };
+  }
+  if (/instagram\.com/.test(link)) {
+    const html = await fetchPublic(instagramPostUrl(link));
+    const raw = html.match(/"video_versions":\[\{[^{}]*?"url":"((?:[^"\\]|\\.)+)"/)?.[1];
+    if (raw) {
+      const file = await fetchBinary(JSON.parse(`"${raw}"`) as string, { referer: 'https://www.instagram.com/' });
+      return { ...file, mimeType: file.mimeType.startsWith('video/') ? file.mimeType : 'video/mp4', kind: 'video' };
+    }
+    const image = meta(html, 'og:image');
+    if (!image) throw new Error('Instagram no mostró el video ni la imagen del post sin iniciar sesión');
+    const file = await fetchBinary(image, { referer: 'https://www.instagram.com/', maxBytes: 10 * 1024 * 1024 });
+    return { ...file, mimeType: file.mimeType.startsWith('image/') ? file.mimeType : 'image/jpeg', kind: 'image' };
+  }
+  throw new Error('Solo se bajan videos de TikTok e Instagram');
 }

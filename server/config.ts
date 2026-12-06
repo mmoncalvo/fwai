@@ -79,7 +79,7 @@ export const config = {
   // Flash Lite: menos potente que Flash pero con mucho más cupo gratuito por día.
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
   /** Modelos de reserva cuando el principal está saturado (503) o sin cupo, separados por coma. Cada modelo tiene su propio cupo diario gratuito. */
-  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.1-flash-lite,gemini-3.5-flash,gemini-2.5-flash')
+  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.1-flash-lite,gemini-3.5-flash,gemini-2.5-flash,gemini-3.7-flash,gemini-3.8-flash')
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean),

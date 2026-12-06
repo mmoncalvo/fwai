@@ -29,6 +29,29 @@ export async function finalUrl(url: string): Promise<string> {
   return res.url || url;
 }
 
+/** Baja un archivo (video o imagen) con tope de tamaño. */
+export async function fetchBinary(url: string, opts: { referer?: string; maxBytes?: number } = {}): Promise<{ data: Buffer; mimeType: string }> {
+  const max = opts.maxBytes ?? 60 * 1024 * 1024;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': UA, ...(opts.referer ? { Referer: opts.referer } : {}) },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok || !res.body) throw new Error(`${new URL(url).host} respondió ${res.status}`);
+  if (Number(res.headers.get('content-length') ?? 0) > max) {
+    void res.body.cancel();
+    throw new Error(`El archivo pesa más de ${Math.round(max / 1048576)} MB`);
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > max) throw new Error(`El archivo pesa más de ${Math.round(max / 1048576)} MB`);
+    chunks.push(Buffer.from(chunk));
+  }
+  return { data: Buffer.concat(chunks), mimeType: (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim() };
+}
+
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
 export const decodeEntities = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) =>

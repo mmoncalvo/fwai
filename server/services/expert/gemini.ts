@@ -169,20 +169,55 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
   return finalText.trim();
 }
 
-/** Respuesta en JSON con esquema (para extraer notas de una fuente). */
-export async function geminiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, opts: { videoUrl?: string } = {}): Promise<T> {
+/** Hasta este tamaño el video va dentro del pedido (el pedido entero tiene un tope de 20 MB y el base64 suma un tercio). */
+const INLINE_MAX = 14 * 1024 * 1024;
+
+/** Un video o una imagen que se le pasa a Gemini para que lo mire. */
+export interface GeminiMedia {
+  data: Buffer;
+  mimeType: string;
+}
+
+/** Sube un archivo grande a la API de archivos de Gemini y espera a que esté listo para usarse. */
+async function uploadMedia(api: GoogleGenAI, media: GeminiMedia) {
+  const file = await api.files.upload({ file: new Blob([new Uint8Array(media.data)], { type: media.mimeType }), config: { mimeType: media.mimeType } });
+  let current = file;
+  for (let i = 0; current.state === 'PROCESSING' && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    current = await api.files.get({ name: file.name! });
+  }
+  if (current.state !== 'ACTIVE' || !current.uri) throw new Error('Gemini no pudo leer el video');
+  return current;
+}
+
+/**
+ * Respuesta en JSON con esquema (para extraer notas de una fuente). Con videoUrl (YouTube) o media
+ * (un video o imagen bajado de TikTok o Instagram), Gemini mira el video además de leer el texto.
+ */
+export async function geminiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, opts: { videoUrl?: string; media?: GeminiMedia } = {}): Promise<T> {
   const api = gemini();
   if (!api) throw new Error('Falta GEMINI_API_KEY');
-  // Con videoUrl (YouTube), Gemini mira el video además de leer el texto.
-  const parts: Part[] = opts.videoUrl ? [{ fileData: { fileUri: opts.videoUrl, mimeType: 'video/*' } }, { text: prompt }] : [{ text: prompt }];
-  const res = await withRetry((model) => api.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts }],
-    // Mirar un video lleva más de un minuto; sin video alcanza con menos.
-    config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: schema, httpOptions: { apiVersion: 'v1beta', timeout: opts.videoUrl ? 300_000 : 90_000 } },
-  }));
-  if (!res.text) throw new Error('El modelo no devolvió contenido');
-  return JSON.parse(res.text) as T;
+  const uploaded = opts.media && opts.media.data.length > INLINE_MAX ? await uploadMedia(api, opts.media) : null;
+  try {
+    const mediaPart: Part | null = opts.videoUrl
+      ? { fileData: { fileUri: opts.videoUrl, mimeType: 'video/*' } }
+      : uploaded
+        ? { fileData: { fileUri: uploaded.uri!, mimeType: opts.media!.mimeType } }
+        : opts.media
+          ? { inlineData: { data: opts.media.data.toString('base64'), mimeType: opts.media.mimeType } }
+          : null;
+    const parts: Part[] = mediaPart ? [mediaPart, { text: prompt }] : [{ text: prompt }];
+    const res = await withRetry((model) => api.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts }],
+      // Mirar un video lleva más de un minuto; sin video alcanza con menos.
+      config: { systemInstruction: system, responseMimeType: 'application/json', responseJsonSchema: schema, httpOptions: { apiVersion: 'v1beta', timeout: mediaPart ? 300_000 : 90_000 } },
+    }));
+    if (!res.text) throw new Error('El modelo no devolvió contenido');
+    return JSON.parse(res.text) as T;
+  } finally {
+    if (uploaded?.name) await api.files.delete({ name: uploaded.name }).catch(() => undefined);
+  }
 }
 
 /** Respuesta de texto simple, sin herramientas (para el criterio experto). */

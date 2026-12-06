@@ -46,7 +46,7 @@ export const SOURCE_STATUS_LABELS: Record<SourceStatus, string> = {
   error: 'Con error',
 };
 
-export const NOTE_TOPICS = ['reference', 'market', 'buying_criteria', 'red_flag', 'brand', 'movement', 'style', 'care'] as const;
+export const NOTE_TOPICS = ['reference', 'market', 'buying_criteria', 'red_flag', 'brand', 'movement', 'style', 'care', 'selling'] as const;
 export type NoteTopic = (typeof NOTE_TOPICS)[number];
 export const NOTE_TOPIC_LABELS: Record<NoteTopic, string> = {
   reference: 'Referencia',
@@ -57,6 +57,7 @@ export const NOTE_TOPIC_LABELS: Record<NoteTopic, string> = {
   movement: 'Calibre y movimiento',
   style: 'Estilo y uso',
   care: 'Cuidado y servicio',
+  selling: 'Argumentos de venta',
 };
 
 export interface SourceDTO {
