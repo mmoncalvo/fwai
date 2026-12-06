@@ -110,7 +110,7 @@ function WatchDetails({ watch }: { watch: WatchDTO }) {
           ))}
         </div>
         {credits.length > 0 && (
-          <p className="text-[11px] leading-snug text-muted-foreground/80">
+          <p className="text-[11px] leading-snug text-muted-foreground">
             Fotos:{' '}
             {credits.map((c, i) => (
               <span key={c.url}>

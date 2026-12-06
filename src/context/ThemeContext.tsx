@@ -8,7 +8,7 @@ type ResolvedTheme = 'light' | 'dark'
 export const THEME_STORAGE_KEY = 'fwai.theme'
 
 // Color de la barra del navegador / Android según el tema efectivo
-const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#FCFBF8', dark: '#16181D' }
+const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#FAF7F3', dark: '#070D1A' }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 

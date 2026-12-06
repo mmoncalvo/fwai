@@ -207,7 +207,7 @@ export default function Knowledge() {
                   {n.brands.map((b) => <Badge key={b} variant="secondary">{b}</Badge>)}
                   {n.tags.map((t) => <Badge key={t} variant="outline" className="font-normal">#{t}</Badge>)}
                 </div>
-                <p className="text-xs text-muted-foreground/80">{n.sourceTitle ? `Fuente: ${n.sourceTitle}` : 'Carga manual'}</p>
+                <p className="text-xs text-muted-foreground">{n.sourceTitle ? `Fuente: ${n.sourceTitle}` : 'Carga manual'}</p>
               </CardContent>
             </Card>
           ))}
