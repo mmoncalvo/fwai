@@ -3,6 +3,7 @@ import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import { config } from '../../config.js';
 import { runTool, TOOL_STATUS, TOOLS, type TurnState } from './tools.js';
 import { userMessageForModel, type ExpertTurn } from './types.js';
+import { modelOrder, withGeminiFallback as withRetry } from './geminiModels.js';
 
 let client: GoogleGenAI | null = null;
 export function gemini() {
@@ -13,55 +14,6 @@ export function gemini() {
 
 const MAX_STEPS = 10;
 const FIRST_CHUNK_MS = 25_000;
-
-/**
- * La capa gratuita limita pedidos por minuto y por día (429, por modelo) y a veces el modelo
- * está saturado (503). Se prueba la lista de modelos en orden: el que falla queda en pausa un
- * rato (1 h si agotó el cupo diario, 1 min si el del minuto, 2 min si está saturado) y el
- * siguiente pedido arranca directamente por uno que ande.
- */
-const paused = new Map<string, number>();
-let lastGood: string | null = null;
-
-function modelOrder() {
-  const all = [config.geminiModel, ...config.geminiFallbackModels.filter((m) => m !== config.geminiModel)];
-  const available = all.filter((m) => (paused.get(m) ?? 0) < Date.now());
-  const ordered = lastGood && available.includes(lastGood) ? [lastGood, ...available.filter((m) => m !== lastGood)] : available;
-  // Si todos están en pausa, se prueban igual (la pausa es una estimación).
-  return ordered.length ? ordered : all;
-}
-
-async function withRetry<T>(fn: (model: string) => Promise<T>, opts: { models?: string[] } = {}): Promise<T> {
-  let quota = false;
-  for (const model of opts.models ?? modelOrder()) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const result = await fn(model);
-        lastGood = model;
-        return result;
-      } catch (err) {
-        const status = (err as { status?: number }).status;
-        const message = (err as Error).message ?? '';
-        const isQuota = status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(message);
-        const busy = status === 503 || status === 500 || status === 504 || /UNAVAILABLE|overloaded|high demand/i.test(message);
-        const network = /abort|timeout|fetch failed|ECONNRESET|socket/i.test(message);
-        if (!isQuota && !busy && !network) throw err;
-        quota ||= isQuota;
-        if (lastGood === model) lastGood = null;
-        // Un corte de red merece un segundo intento con el mismo modelo; lo demás pasa al siguiente.
-        if (network && !/abort|timeout/i.test(message) && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 1500));
-          continue;
-        }
-        const pause = isQuota ? (/per ?day|PerDay/i.test(message) ? 60 : 1) : busy ? 2 : /abort|timeout/i.test(message) ? 5 : 0.5;
-        paused.set(model, Date.now() + pause * 60_000);
-        break;
-      }
-    }
-    console.warn(`[gemini] ${model} no responde, pruebo el siguiente modelo`);
-  }
-  throw new Error(quota ? 'Se alcanzó el límite gratuito de Gemini. Probá de nuevo en unos minutos.' : 'Gemini está saturado en este momento. Probá de nuevo en unos minutos.');
-}
 
 /** Saca las firmas de pensamiento: son de cada modelo y otro modelo las rechaza. */
 const withoutSignatures = (contents: Content[]): Content[] =>

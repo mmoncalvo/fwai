@@ -17,6 +17,7 @@ import { processPending, sourceFromUrl, syncActivity, syncAll, syncChannel } fro
 import { buildDigest, getDigest } from '../services/expert/learning.js';
 import { EXPERT_CRITERIA_KEY, EXPERT_NAME_KEY, getExpertSettings, setSetting } from '../services/settings.js';
 import { currentEngine } from '../services/expert/index.js';
+import { geminiUsage } from '../services/expert/geminiModels.js';
 import { forgetNote, forgetSource, indexLater, indexNote, indexSource, memoryStats, recall, reindexAll } from '../services/memory.js';
 import { config } from '../config.js';
 import { isPostgres } from '../db.js';
@@ -63,6 +64,8 @@ adminRoutes.get('/overview', async (_req, res) => {
   ok(res, {
     engine: currentEngine(),
     model: currentEngine() === 'gemini' ? config.geminiModel : currentEngine() === 'claude' ? config.anthropicModel : null,
+    // Aunque el chat use otro motor, Gemini puede seguir procesando fuentes o dictado si hay clave.
+    gemini: config.geminiApiKey ? geminiUsage() : null,
     syncIntervalMinutes: config.syncIntervalMinutes,
     channels: await Channel.count({ where: { active: true } }),
     pendingSources: await Source.count({ where: { status: 'pending' } }),

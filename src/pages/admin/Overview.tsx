@@ -2,17 +2,20 @@ import { Link } from 'react-router-dom'
 import { BookOpen, Bot, MessagesSquare, Radio, Watch } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import ErrorAlert from '@/components/ErrorAlert'
+import GeminiUsageCard from '@/components/GeminiUsageCard'
 import LoadingRows from '@/components/LoadingRows'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useApi } from '@/hooks/useApi'
 import { useLiveResource } from '@/hooks/useLiveEvents'
 import { useTitle } from '@/hooks/useTitle'
+import type { GeminiUsage } from '@shared/ai'
 
 interface OverviewData {
   engine: 'gemini' | 'claude' | 'ollama' | 'demo'
   memory: { enabled: boolean; model: string; chunks: number }
   model: string | null
+  gemini: GeminiUsage | null
   syncIntervalMinutes: number
   channels: number
   pendingSources: number
@@ -27,8 +30,8 @@ const ENGINE_LABEL = { gemini: 'Gemini (Google AI Studio, capa gratuita)', claud
 export default function Overview() {
   useTitle('Resumen')
   const { data, error, loading, refresh } = useApi<OverviewData>('/admin/overview')
-  // Contadores en vivo (fuentes, pendientes, canales activos) al sincronizar o procesar.
-  useLiveResource(refresh, { events: ['stats.changed', 'channel.changed'], debounceMs: 1_000, fallbackMs: 60_000, enabled: !loading })
+  // Contadores en vivo (fuentes, pendientes, canales activos) al sincronizar o procesar, y uso de Gemini.
+  useLiveResource(refresh, { events: ['stats.changed', 'channel.changed', 'gemini.usage'], debounceMs: 1_000, fallbackMs: 60_000, enabled: !loading })
   const stats = data
     ? [
         { label: 'Relojes disponibles', value: data.watches, icon: Watch, to: '/admin/stock' },
@@ -56,7 +59,10 @@ export default function Overview() {
             <Alert>
               <Bot aria-hidden="true" />
               <AlertTitle>IA: {ENGINE_LABEL[data.engine]}</AlertTitle>
-              <AlertDescription>Modelo {data.model}.</AlertDescription>
+              <AlertDescription>
+                Modelo {data.model}
+                {data.engine === 'gemini' && data.gemini?.active && data.gemini.active !== data.model ? `; ahora responde ${data.gemini.active} como respaldo` : ''}.
+              </AlertDescription>
             </Alert>
           )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -72,6 +78,7 @@ export default function Overview() {
               </Link>
             ))}
           </div>
+          {data.gemini && <GeminiUsageCard usage={data.gemini} />}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Aprendizaje automático</CardTitle>
