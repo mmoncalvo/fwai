@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSortChips, parseVideoGrid, relativeDate, watchPageDate } from '../server/services/scrape/youtube.js';
-import { instagramDate, tiktokDate } from '../server/services/scrape/social.js';
+import { instagramDate, instagramPostUrl, socialUser, tiktokDate } from '../server/services/scrape/social.js';
 
 const video = (id: string, title: string) => ({ richItemRenderer: { content: { videoRenderer: { videoId: id, title: { runs: [{ text: title }] } } } } });
 const lockup = (id: string, title: string) => ({
@@ -140,5 +140,22 @@ describe('fechas de publicación', () => {
     expect(code[0]).toBe('D');
     expect(instagramDate(`https://www.instagram.com/p/${code}/`)).toBe('2025-06-01');
     expect(instagramDate('https://www.instagram.com/relojes/')).toBeNull();
+  });
+
+  it('reconoce la cuenta de Instagram o TikTok en lo que se pega en el admin', () => {
+    for (const h of ['ferlazzowatches', '@ferlazzowatches', 'https://www.instagram.com/ferlazzowatches/', 'https://instagram.com/ferlazzowatches?igsh=MTIz', 'instagram.com/ferlazzowatches/reels/']) {
+      expect(socialUser('instagram', h)).toBe('ferlazzowatches');
+    }
+    expect(socialUser('instagram', 'https://www.instagram.com/p/DcUZ_Fix3QD/')).toBeNull();
+    for (const h of ['@mora.watches', 'mora.watches', 'https://www.tiktok.com/@mora.watches', 'tiktok.com/@mora.watches?lang=es', 'https://www.tiktok.com/@mora.watches/video/7714457382729862431']) {
+      expect(socialUser('tiktok', h)).toBe('mora.watches');
+    }
+    expect(socialUser('tiktok', 'https://vm.tiktok.com/ZMabc123/')).toBeNull();
+  });
+
+  it('deja el enlace de un post de Instagram en su forma canónica', () => {
+    expect(instagramPostUrl('https://www.instagram.com/ferlazzowatches/reel/DgizONFhyWJ/?igsh=x')).toBe('https://www.instagram.com/reel/DgizONFhyWJ/');
+    expect(instagramPostUrl('https://instagram.com/p/DcUZ_Fix3QD')).toBe('https://www.instagram.com/p/DcUZ_Fix3QD/');
+    expect(instagramPostUrl('https://www.instagram.com/reels/DgizONFhyWJ/')).toBe('https://www.instagram.com/reel/DgizONFhyWJ/');
   });
 });

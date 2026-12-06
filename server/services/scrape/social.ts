@@ -1,7 +1,7 @@
 // Instagram y TikTok por su vista pública. Sin sesión estas redes muestran muy poco y cambian
 // seguido, así que todo es "best effort": si no hay datos se informa el motivo y se puede pegar
 // el texto a mano desde el admin.
-import { fetchPublic, meta, sleep } from './http.js';
+import { fetchPublic, finalUrl, meta, sleep } from './http.js';
 import type { ScrapedItem } from './youtube.js';
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -32,48 +32,128 @@ export function instagramDate(url: string): string | null {
 /** La fecha que se puede saber de una URL de Instagram o TikTok sin pedir nada. */
 export const socialDate = (url: string) => (/tiktok\.com/.test(url) ? tiktokDate(url) : /instagram\.com/.test(url) ? instagramDate(url) : null);
 
+/** Enlace canónico de un post de Instagram (sin ?igsh=, sin el usuario delante de /p/ o /reel/). */
+export function instagramPostUrl(url: string): string {
+  const m = url.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\/([\w-]{5,})/);
+  return m ? `https://www.instagram.com/${m[1] === 'p' || m[1] === 'tv' ? 'p' : 'reel'}/${m[2]}/` : url;
+}
+
 /** Texto público de un post de Instagram (la leyenda viene en og:description). */
-export async function instagramPost(url: string): Promise<ScrapedItem> {
+export async function instagramPost(link: string): Promise<ScrapedItem> {
+  const url = instagramPostUrl(link);
   const html = await fetchPublic(url);
   const description = meta(html, 'og:description') ?? meta(html, 'description');
   if (!description) throw new Error('Instagram no mostró el texto del post sin iniciar sesión');
-  // Formato típico: '123 likes, 4 comments - usuario on 3 de mayo de 2026: "leyenda"'
-  const caption = description.match(/:\s*"([\s\S]*)"\s*\.?$/)?.[1] ?? description;
+  // Formato típico: '123 likes, 4 comments - usuario el 3 de mayo de 2026: "leyenda". '
+  const caption = description.match(/:\s*"([\s\S]*)"\s*\.?\s*$/)?.[1] ?? description;
   const title = meta(html, 'og:title') ?? 'Post de Instagram';
   return { url, title: clean(title).slice(0, 180), publishedAt: instagramDate(url), content: caption.trim() };
 }
 
+/** Los enlaces cortos de TikTok (vm.tiktok.com, vt.tiktok.com, tiktok.com/t/…) se abren para saber a dónde llevan. */
+async function expandTiktok(url: string): Promise<string> {
+  if (!/^https?:\/\/(vm|vt)\.tiktok\.com\/|tiktok\.com\/t\//.test(url)) return url;
+  return (await finalUrl(url)).split('?')[0];
+}
+
 /** Leyenda de un video de TikTok (oEmbed público, sin clave). */
-export async function tiktokVideo(url: string): Promise<ScrapedItem> {
+export async function tiktokVideo(link: string): Promise<ScrapedItem> {
+  const url = await expandTiktok(link);
   const json = JSON.parse(await fetchPublic(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, { accept: 'application/json' })) as { title?: string; author_name?: string };
   if (!json.title) throw new Error('TikTok no devolvió la leyenda del video');
   return { url, title: `${json.author_name ?? 'TikTok'}: ${clean(json.title).slice(0, 140)}`, publishedAt: tiktokDate(url), content: json.title };
 }
 
-const profileUrl = (platform: 'instagram' | 'tiktok', handle: string) =>
-  /^https?:\/\//.test(handle) ? handle : platform === 'instagram' ? `https://www.instagram.com/${handle.replace(/^@/, '')}/` : `https://www.tiktok.com/@${handle.replace(/^@/, '')}`;
-
-/** Busca enlaces a posts en la página pública del perfil y lee cada uno. */
-export async function socialProfile(platform: 'instagram' | 'tiktok', handle: string, known: Set<string>, max = 10) {
-  const url = profileUrl(platform, handle);
-  const html = await fetchPublic(url);
-  const name = meta(html, 'og:title');
-  const user = handle.replace(/^@/, '').replace(/^https?:\/\/[^/]+\/@?/, '').replace(/\/.*$/, '');
-  const links =
+/**
+ * Usuario de un canal a partir de lo que se cargó en el admin: "@usuario", "usuario" o la URL del perfil
+ * (con o sin www, con / final o parámetros como ?igsh=). Null si no se reconoce.
+ */
+export function socialUser(platform: 'instagram' | 'tiktok', handle: string): string | null {
+  const h = handle.trim();
+  if (!h.includes('/') && /^@?[\w.]{1,40}$/.test(h)) return h.replace(/^@/, '');
+  const m =
     platform === 'instagram'
-      ? [...new Set([...html.matchAll(/\/(p|reel)\/([\w-]{5,})/g)].map((m) => `https://www.instagram.com/${m[1]}/${m[2]}/`))]
-      : [...new Set([...html.matchAll(/\/@([\w.-]+)\/video\/(\d{8,})/g)].map((m) => `https://www.tiktok.com/@${m[1]}/video/${m[2]}`))];
-  const fresh = links.filter((l) => !known.has(l)).slice(0, max);
+      ? h.match(/instagram\.com\/(?!p\/|reel\/|reels\/|tv\/|stories\/|explore\/)([\w.]{1,40})/i)
+      : h.match(/tiktok\.com\/@([\w.]{1,40})/i);
+  return m?.[1] ?? null;
+}
+
+interface TiktokEmbedState {
+  source?: { data?: Record<string, { isError?: boolean; userInfo?: { nickname?: string; uniqueId?: string }; videoList?: { id: string; desc?: string; privateItem?: boolean }[] }> };
+}
+
+/**
+ * Últimos videos de una cuenta de TikTok. La página del perfil está detrás de un desafío anti-bots,
+ * así que se usa el embed oficial de creador (tiktok.com/embed/@usuario), que trae los últimos 10 con su leyenda.
+ */
+async function tiktokProfile(user: string) {
+  let html: string;
+  try {
+    html = await fetchPublic(`https://www.tiktok.com/embed/@${user}`);
+  } catch (err) {
+    if (/ 40\d$/.test((err as Error).message)) throw new Error(`TikTok no encontró la cuenta @${user}`);
+    throw err;
+  }
+  const raw = html.match(/<script id="__FRONTITY_CONNECT_STATE__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  const state = raw ? (JSON.parse(raw) as TiktokEmbedState) : {};
+  const page = Object.values(state.source?.data ?? {}).find((d) => d.videoList || d.userInfo);
+  if (page?.isError) throw new Error(`TikTok no encontró la cuenta @${user}`);
+  const videos = (page?.videoList ?? []).filter((v) => !v.privateItem && /^\d{8,}$/.test(v.id));
+  return { name: page?.userInfo?.nickname ?? null, videos };
+}
+
+const IG_TITLE_SUFFIX = /\s*•\s*(Fotos y videos|Instagram photos)[\s\S]*$/i;
+
+/** Busca las publicaciones recientes en la página pública del perfil y lee cada una. */
+export async function socialProfile(platform: 'instagram' | 'tiktok', handle: string, known: Set<string>, max = 10) {
+  let user = socialUser(platform, handle);
+  if (!user && platform === 'tiktok' && /tiktok\.com/.test(handle)) user = socialUser('tiktok', await expandTiktok(handle.trim()));
+  if (!user) throw new Error(`No reconozco la cuenta "${handle}": escribí el @usuario o la URL del perfil`);
+  const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
   const items: ScrapedItem[] = [];
   const errors: string[] = [];
-  for (const link of fresh) {
-    try {
-      items.push(platform === 'instagram' ? await instagramPost(link) : await tiktokVideo(link));
-    } catch (err) {
-      errors.push((err as Error).message);
+  let name: string | null;
+  let found: number;
+
+  if (platform === 'tiktok') {
+    const profile = await tiktokProfile(user);
+    name = profile.name;
+    found = profile.videos.length;
+    for (const v of profile.videos) {
+      const url = `https://www.tiktok.com/@${user}/video/${v.id}`;
+      if (known.has(url) || items.length >= max) continue;
+      const desc = clean(v.desc ?? '');
+      if (desc) {
+        items.push({ url, title: `${user}: ${desc.slice(0, 140)}`, publishedAt: tiktokDate(url), content: (v.desc ?? '').trim() });
+        continue;
+      }
+      try {
+        items.push(await tiktokVideo(url));
+      } catch (err) {
+        errors.push((err as Error).message);
+      }
+      await sleep(1500);
     }
-    await sleep(1500);
+  } else {
+    const html = await fetchPublic(`https://www.instagram.com/${user}/`);
+    name = meta(html, 'og:title')?.replace(IG_TITLE_SUFFIX, '').replace(/\s*\(@[\w.]+\)$/, '') || null;
+    // La grilla del perfil enlaza /autor/reel/<código>/ o /p/<código>/. Las colaboraciones con otra
+    // cuenta llevan el usuario del otro autor y se dejan afuera: el canal es lo que publica esta cuenta.
+    const own = [...html.matchAll(/(?:\/([\w.]+))?\/(p|reel)\/([\w-]{5,})/g)].filter((m) => !m[1] || m[1].toLowerCase() === user.toLowerCase());
+    const links = [...new Set(own.map((m) => instagramPostUrl(`https://www.instagram.com/${m[2]}/${m[3]}/`)))];
+    found = links.length;
+    // Primero las más nuevas (la grilla arranca por las fijadas, que suelen ser viejas).
+    const newest = links.filter((l) => !known.has(l)).sort((a, b) => (instagramDate(b) ?? '').localeCompare(instagramDate(a) ?? ''));
+    for (const link of newest.slice(0, max)) {
+      try {
+        items.push(await instagramPost(link));
+      } catch (err) {
+        errors.push((err as Error).message);
+      }
+      await sleep(1500);
+    }
+    if (!name && !found) throw new Error('Instagram pidió iniciar sesión para ver el perfil (suele pasar desde servidores o tras muchas lecturas seguidas)');
   }
-  const note = links.length === 0 ? `${platform === 'instagram' ? 'Instagram' : 'TikTok'} no mostró publicaciones de @${user} sin iniciar sesión` : null;
+  const note = found === 0 ? `${label} no mostró publicaciones de @${user} sin iniciar sesión` : null;
   return { name, items, note, errors };
 }
