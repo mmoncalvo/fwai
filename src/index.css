@@ -42,6 +42,10 @@
   --destructive: oklch(0.52 0.19 27);
   --destructive-foreground: oklch(0.99 0.005 85);
   --border: oklch(0.885 0.012 80);
+  /* Globo de la persona en el chat: tono champán suave, sin el contraste duro del azul noche */
+  --bubble: oklch(0.935 0.022 82);
+  --bubble-foreground: oklch(0.24 0.03 262);
+  --bubble-border: oklch(0.86 0.035 80);
   --input: oklch(0.64 0.02 262);
   --ring: oklch(0.55 0.11 68);
 
@@ -63,9 +67,9 @@
 
 .dark {
   --background: oklch(0.16 0.03 263);
-  --foreground: oklch(0.955 0.008 85);
+  --foreground: oklch(0.925 0.01 85);
   --card: oklch(0.205 0.032 263);
-  --card-foreground: oklch(0.955 0.008 85);
+  --card-foreground: oklch(0.925 0.01 85);
   --popover: oklch(0.225 0.034 263);
   --popover-foreground: oklch(0.955 0.008 85);
   --primary: var(--brand-champagne);
@@ -85,6 +89,10 @@
   --destructive: oklch(0.7 0.17 25);
   --destructive-foreground: oklch(0.18 0.025 262);
   --border: oklch(0.32 0.034 263);
+  /* Globo de la persona: grafito cálido apagado en vez del champán brillante */
+  --bubble: oklch(0.29 0.03 75);
+  --bubble-foreground: oklch(0.93 0.025 85);
+  --bubble-border: oklch(0.38 0.045 78);
   --input: oklch(0.54 0.035 263);
   --ring: oklch(0.78 0.1 80);
 
@@ -138,6 +146,9 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-bubble: var(--bubble);
+  --color-bubble-foreground: var(--bubble-foreground);
+  --color-bubble-border: var(--bubble-border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);

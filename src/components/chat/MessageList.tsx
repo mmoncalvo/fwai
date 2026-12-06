@@ -20,7 +20,7 @@ export default function MessageList({ messages, onOpenWatch }: { messages: UiMes
       {messages.map((m) =>
         m.role === 'user' ? (
           <div key={m.key} className="flex animate-fade-up justify-end">
-            <p className="max-w-[85%] rounded-3xl rounded-br-lg bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">
+            <p className="max-w-[85%] rounded-3xl rounded-br-lg border border-bubble-border bg-bubble px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-bubble-foreground">
               {m.content}
             </p>
           </div>

@@ -73,6 +73,8 @@ const PAIRS: [string, string, number, string?][] = [
   ['secondary-foreground', 'secondary', 4.5],
   ['accent-foreground', 'accent', 4.5],
   ['foreground', 'accent', 4.5],
+  ['bubble-foreground', 'bubble', 4.5],
+  ['bubble-foreground', 'background', 4.5],
   ['gold', 'background', 4.5],
   ['gold', 'card', 4.5],
   ['success-foreground', 'success/15', 4.5, 'card'],
