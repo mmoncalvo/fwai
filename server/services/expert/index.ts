@@ -13,6 +13,7 @@ import { knowledgeForTurn, getDigest } from './learning.js';
 import { expertRules, stockOverview, systemPrompt } from './prompt.js';
 import { guardText, neutralizeUserText, promptShingles, sourceNames, type GuardFlag } from './guard.js';
 import type { TurnState } from './tools.js';
+import { extractProfileWithAi, mergeProfile, profileFromText } from './profile.js';
 
 export type Engine = 'gemini' | 'claude' | 'ollama' | 'demo';
 
@@ -26,6 +27,8 @@ export function currentEngine(): Engine {
 
 /** Cuántos mensajes previos viajan en cada turno (los más recientes). */
 const HISTORY_LIMIT = 30;
+/** Cuánto se espera, como mucho, la extracción del perfil después de terminar la respuesta. */
+const PROFILE_WAIT_MS = 20_000;
 
 /** Anotación del historial con las tarjetas que se mostraron (el modelo no ve las fotos, solo esto). */
 const cardsNote = (watches: Watch[]) =>
@@ -102,6 +105,19 @@ export async function runExpertTurn(conversation: Conversation, userText: string
   };
 
   const engine = currentEngine();
+  // "Lo que entendí" sale de leer toda la charla en cada turno, no solo de lo que el modelo anote con
+  // la herramienta. La extracción corre en paralelo al turno y tiene un tope para no demorar el cierre.
+  const priorProfile = { ...(conversation.profile ?? {}) };
+  const aiProfile =
+    engine === 'gemini'
+      ? Promise.race([
+          extractProfileWithAi(history, userText, priorProfile).catch((err) => {
+            console.warn('[perfil]', err instanceof Error ? err.message : err);
+            return null;
+          }),
+          new Promise<null>((r) => setTimeout(() => r(null), PROFILE_WAIT_MS)),
+        ])
+      : Promise.resolve(null);
   // Lo aprendido de las fuentes: el criterio resumido va en las instrucciones y lo puntual de la memoria, con el mensaje.
   const learned = engine === 'demo' ? null : await Promise.all([getDigest(), knowledgeForTurn(userText, history)]);
   const turn = {
@@ -114,6 +130,13 @@ export async function runExpertTurn(conversation: Conversation, userText: string
   const run = { gemini: geminiTurn, claude: claudeTurn, ollama: ollamaTurn, demo: demoTurn }[engine];
   const text = await run(turn, state);
   flush(true);
+
+  const userTexts = [...previous.filter((m) => m.role === 'user').map((m) => m.content), userText];
+  const profile = mergeProfile(state.profile, await aiProfile, await profileFromText(userTexts));
+  if (JSON.stringify(profile) !== JSON.stringify(state.profile)) {
+    state.profile = profile;
+    emit({ type: 'profile', profile });
+  }
 
   let content = stripCardsNotes(above || (below ? '' : text));
   let followUp = stripCardsNotes(below);

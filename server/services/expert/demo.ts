@@ -36,9 +36,9 @@ export function parseBudget(text: string): { min?: number; max?: number } | null
   return { max: matches[0] };
 }
 
-const detectStyles = (text: string) => STYLE_WORDS.filter(([, re]) => re.test(fold(text))).map(([s]) => s);
+export const detectStyles = (text: string) => STYLE_WORDS.filter(([, re]) => re.test(fold(text))).map(([s]) => s);
 
-async function detectBrands(text: string) {
+export async function detectBrands(text: string) {
   const brands = [...new Set((await Watch.findAll({ attributes: ['brand'] })).map((w) => w.brand))];
   const t = fold(text);
   return brands.filter((b) => t.includes(fold(b).split(/[ .&]/)[0]));
