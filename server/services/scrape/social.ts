@@ -104,8 +104,12 @@ async function tiktokProfile(user: string) {
 
 const IG_TITLE_SUFFIX = /\s*•\s*(Fotos y videos|Instagram photos)[\s\S]*$/i;
 
-/** Busca las publicaciones recientes en la página pública del perfil y lee cada una. */
-export async function socialProfile(platform: 'instagram' | 'tiktok', handle: string, known: Set<string>, max = 10) {
+/**
+ * Busca las publicaciones recientes en la página pública del perfil y lee cada una. Sin sesión el techo
+ * es lo que muestra esa página (12 en Instagram, 10 en TikTok); como la sincronización corre seguido no
+ * se pierde nada nuevo, y lo anterior se agrega pegando las URLs en el admin.
+ */
+export async function socialProfile(platform: 'instagram' | 'tiktok', handle: string, known: Set<string>, max = 20) {
   let user = socialUser(platform, handle);
   if (!user && platform === 'tiktok' && /tiktok\.com/.test(handle)) user = socialUser('tiktok', await expandTiktok(handle.trim()));
   if (!user) throw new Error(`No reconozco la cuenta "${handle}": escribí el @usuario o la URL del perfil`);
@@ -137,10 +141,11 @@ export async function socialProfile(platform: 'instagram' | 'tiktok', handle: st
   } else {
     const html = await fetchPublic(`https://www.instagram.com/${user}/`);
     name = meta(html, 'og:title')?.replace(IG_TITLE_SUFFIX, '').replace(/\s*\(@[\w.]+\)$/, '') || null;
-    // La grilla del perfil enlaza /autor/reel/<código>/ o /p/<código>/. Las colaboraciones con otra
-    // cuenta llevan el usuario del otro autor y se dejan afuera: el canal es lo que publica esta cuenta.
-    const own = [...html.matchAll(/(?:\/([\w.]+))?\/(p|reel)\/([\w-]{5,})/g)].filter((m) => !m[1] || m[1].toLowerCase() === user.toLowerCase());
-    const links = [...new Set(own.map((m) => instagramPostUrl(`https://www.instagram.com/${m[2]}/${m[3]}/`)))];
+    // La grilla del perfil enlaza /autor/reel/<código>/ o /p/<código>/. Sin sesión muestra solo las
+    // últimas 12 (seguir paginando necesita la API interna). Las colaboraciones, que llevan el usuario
+    // del otro autor, también entran: la cuenta las publica como coautora y salen en su grilla.
+    const posts = [...html.matchAll(/\/(p|reel)\/([\w-]{5,})/g)];
+    const links = [...new Set(posts.map((m) => instagramPostUrl(`https://www.instagram.com/${m[1]}/${m[2]}/`)))];
     found = links.length;
     // Primero las más nuevas (la grilla arranca por las fijadas, que suelen ser viejas).
     const newest = links.filter((l) => !known.has(l)).sort((a, b) => (instagramDate(b) ?? '').localeCompare(instagramDate(a) ?? ''));

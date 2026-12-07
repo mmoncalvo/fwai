@@ -352,11 +352,30 @@ function SourcesList() {
     }
   }
 
+  // Se pueden pegar varias URLs juntas (separadas por espacios, comas o pegadas una tras otra): así se
+  // suman los posts viejos de Instagram y TikTok, que la lectura del canal no alcanza a ver.
   const fromUrl = () =>
     run('url', async () => {
-      const s = await api<SourceDTO>('/admin/sources/from-url', { method: 'POST', body: { url: url.trim() } })
-      setUrl('')
-      return `Fuente agregada: ${s.title}`
+      const urls = [...new Set(url.match(/https?:\/\/[^\s,;]+?(?=https?:\/\/|[\s,;]|$)/g) ?? [url.trim()])]
+      if (urls.length === 1) {
+        const s = await api<SourceDTO>('/admin/sources/from-url', { method: 'POST', body: { url: urls[0] } })
+        setUrl('')
+        return `Fuente agregada: ${s.title}`
+      }
+      const failed: string[] = []
+      for (const [i, u] of urls.entries()) {
+        setBusy(`url ${i + 1}/${urls.length}`)
+        try {
+          await api<SourceDTO>('/admin/sources/from-url', { method: 'POST', body: { url: u } })
+        } catch {
+          failed.push(u)
+        }
+      }
+      setUrl(failed.join(' '))
+      if (failed.length === urls.length) throw new Error('No se pudo leer ninguna de las URLs')
+      return failed.length
+        ? `${urls.length - failed.length} de ${urls.length} fuentes agregadas; las que fallaron quedaron en el campo`
+        : `${urls.length} fuentes agregadas`
     })
 
   const process = (s: SourceDTO) =>
@@ -414,14 +433,14 @@ function SourcesList() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Agregar una fuente</CardTitle>
-          <CardDescription>Pegá la URL de un video de YouTube o un post de Instagram o TikTok, o cargá el texto a mano (por ejemplo una transcripción).</CardDescription>
+          <CardDescription>Pegá la URL de un video de YouTube o de posts de Instagram o TikTok (podés pegar varias juntas), o cargá el texto a mano (por ejemplo una transcripción).</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <div className="relative min-w-60 flex-1">
             <Link2 className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" className="pl-9" />
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Una o varias URLs: https://www.instagram.com/reel/…" className="pl-9" />
           </div>
-          <Button onClick={() => void fromUrl()} disabled={!url.trim() || busy === 'url'}>{busy === 'url' ? 'Leyendo…' : 'Agregar desde URL'}</Button>
+          <Button onClick={() => void fromUrl()} disabled={!url.trim() || !!busy?.startsWith('url')}>{busy?.startsWith('url') ? `Leyendo${busy.slice(3) ? ` ${busy.slice(4)}` : ''}…` : 'Agregar desde URL'}</Button>
           <Button variant="outline" onClick={() => setManualOpen(true)}>Cargar a mano</Button>
         </CardContent>
       </Card>
