@@ -5,7 +5,7 @@
 import type { BuyerProfile } from '../../../shared/chat.js';
 import { STYLES, STYLE_LABELS } from '../../../shared/watches.js';
 import { fold } from '../text.js';
-import { detectBrands, detectStyles, parseBudget } from './demo.js';
+import { detectBrands, detectStyles, parseBudget } from './profileRules.js';
 import { geminiJson } from './gemini.js';
 import { updateProfileInput } from './tools.js';
 
