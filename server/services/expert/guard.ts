@@ -158,7 +158,8 @@ const INTERNAL_MARKERS = [
 
 /** Basura que a veces deja el modelo: ids crudos de relojes, restos de JSON de herramientas, letras de otros alfabetos. */
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
-const JSON_DEBRIS = /\b(uniqueItems|watchIds|minItems|maxItems|functionCall|args)\s*:/i;
+// Las claves de esquema no existen en una respuesta normal: aparecen solas, entre comillas o con ":" o "=".
+const JSON_DEBRIS = /\b(uniqueItems|watchIds|minItems|maxItems|functionCall|function_call|tool_code|parametersJsonSchema)\b|["']?\bargs["']?\s*[:=]\s*[{[]|^\s*[{[]\s*["']\w+["']\s*:/i;
 const FOREIGN_SCRIPT = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u0600-\u06FF\u0400-\u04FF]+/g;
 
 /** Señales de que la respuesta está contando sus instrucciones: se reemplaza entera. */

@@ -6,6 +6,7 @@ import type { BuyerProfile } from '../../../shared/chat.js';
 import { searchStock, toWatchDTO } from '../watches.js';
 import { recall } from '../memory.js';
 import { cleanKnowledge, sourceNames } from './guard.js';
+import { MAX_CARDS, watchesMentioned } from './cards.js';
 
 export const searchStockInput = z.object({
   query: z.string().max(200).optional(),
@@ -29,7 +30,10 @@ export const updateProfileInput = z.object({
   experience: z.string().max(200).nullable().optional(),
   notes: z.string().max(600).nullable().optional(),
 });
-export const recommendInput = z.object({ watchIds: z.array(z.string().min(1)).min(1).max(3) });
+// Los modelos chicos a veces mandan un id suelto, repetidos o más de tres: se acepta y se recorta después.
+export const recommendInput = z.object({
+  watchIds: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().min(1).max(200)).min(1).max(10)),
+});
 
 /** Herramienta en formato neutro (JSON Schema). Cada proveedor la adapta a su API. */
 export interface ToolSpec {
@@ -111,6 +115,8 @@ export interface TurnState {
   recommended: WatchDTO[];
   /** Ids de relojes que el experto miró en este turno (búsquedas y fichas): ayudan a reconocer cuál nombró. */
   seen?: Set<string>;
+  /** Cuántas veces falló recommend_watches en este turno (ids que no existen o mal formados). */
+  recommendFailures?: number;
   onWatches: (watches: WatchDTO[]) => void;
   onProfile: (profile: BuyerProfile) => void;
 }
@@ -171,15 +177,52 @@ export async function runTool(name: string, input: unknown, state: TurnState): P
     }
     case 'recommend_watches': {
       const parsed = recommendInput.safeParse(input);
-      if (!parsed.success) return fail('INVALID_INPUT');
-      const rows = await Watch.findAll({ where: { id: parsed.data.watchIds, status: 'available' } });
-      if (!rows.length) return fail('Ninguno de esos ids está disponible en el stock');
-      const ordered = parsed.data.watchIds.map((id) => rows.find((r) => r.id === id)).filter((w): w is Watch => !!w).map(toWatchDTO);
+      if (!parsed.success) {
+        state.recommendFailures = (state.recommendFailures ?? 0) + 1;
+        return fail('Entrada inválida: mandá watchIds como una lista de 1 a 3 id de search_stock.');
+      }
+      const { found, missing } = await resolveWatches(parsed.data.watchIds, state);
+      if (!found.length) {
+        state.recommendFailures = (state.recommendFailures ?? 0) + 1;
+        const candidates = await searchStock({ query: missing.join(' '), limit: 6 });
+        for (const w of candidates) state.seen?.add(w.id);
+        return {
+          content: JSON.stringify({
+            error: 'Ninguno de esos relojes está en el stock. Usá los id que devuelve search_stock y volvé a llamar recommend_watches. No nombres relojes que no estén en el stock.',
+            ...(candidates.length ? { candidates: candidates.map(brief) } : {}),
+          }),
+          isError: true,
+        };
+      }
+      const ordered = found.slice(0, MAX_CARDS).map(toWatchDTO);
       state.recommended.push(...ordered.filter((w) => !state.recommended.some((r) => r.id === w.id)));
       state.onWatches(ordered);
-      return { content: JSON.stringify({ shown: ordered.map((w) => w.id) }) };
+      return {
+        content: JSON.stringify({
+          shown: ordered.map((w) => w.id),
+          ...(missing.length ? { notFound: missing, note: 'Esos no están en el stock: no los nombres como opción.' } : {}),
+        }),
+      };
     }
     default:
       return fail(`Herramienta desconocida: ${name}`);
   }
+}
+
+/**
+ * Relojes disponibles que el modelo pidió mostrar. Acepta el id exacto y, como los modelos chicos a
+ * veces mandan otra cosa, también un id recortado, la referencia o el nombre ("Rolex 16610LV").
+ */
+async function resolveWatches(refs: string[], state: TurnState) {
+  const stock = await Watch.findAll({ where: { status: 'available' } });
+  const found: Watch[] = [];
+  const missing: string[] = [];
+  for (const raw of refs) {
+    const ref = raw.trim();
+    const byPrefix = ref.length >= 8 ? stock.filter((w) => w.id.startsWith(ref.toLowerCase())) : [];
+    const w = stock.find((x) => x.id === ref) ?? (byPrefix.length === 1 ? byPrefix[0] : undefined) ?? watchesMentioned(ref, stock, state.seen ?? [])[0];
+    if (!w) missing.push(ref);
+    else if (!found.includes(w)) found.push(w);
+  }
+  return { found, missing };
 }

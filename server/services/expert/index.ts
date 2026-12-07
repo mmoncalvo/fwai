@@ -2,7 +2,7 @@
 import { joinReply, splitReply, type ChatStreamEvent } from '../../../shared/chat.js';
 import { ChatMessage, Conversation, Watch } from '../../models/index.js';
 import { toWatchDTO } from '../watches.js';
-import { MAX_CARDS, splitTrailingQuestion, watchesMentioned } from './cards.js';
+import { CARDS_NUDGE, MAX_CARDS, promisesCards, splitTrailingQuestion, watchesMentioned } from './cards.js';
 import { getExpertSettings } from '../settings.js';
 import { config } from '../../config.js';
 import { anthropic, claudeTurn } from './claude.js';
@@ -104,6 +104,21 @@ export async function runExpertTurn(conversation: Conversation, userText: string
     onProfile: (profile) => tracked({ type: 'profile', profile }),
   };
 
+  // Si el modelo termina anunciando relojes ("te muestro estas opciones", "tuve un error al buscarlos")
+  // sin que se haya mostrado ninguna tarjeta, se descarta ese texto y se le pide que rehaga la
+  // respuesta con recommend_watches. Una sola vez por turno.
+  let retried = false;
+  const review = () => {
+    if (retried || state.recommended.length) return null;
+    if (!state.recommendFailures && !promisesCards(above + below + pending)) return null;
+    retried = true;
+    console.warn(`[tarjetas] conversación ${conversation.id}: anunció relojes sin tarjetas, se rehace la respuesta`);
+    above = below = pending = '';
+    state.recommendFailures = 0;
+    emit({ type: 'reset' });
+    return CARDS_NUDGE;
+  };
+
   const engine = currentEngine();
   // "Lo que entendí" sale de leer toda la charla en cada turno, no solo de lo que el modelo anote con
   // la herramienta. La extracción corre en paralelo al turno y tiene un tope para no demorar el cierre.
@@ -126,6 +141,7 @@ export async function runExpertTurn(conversation: Conversation, userText: string
     userText,
     knowledge: learned?.[1],
     emit: tracked,
+    review,
   };
   const run = { gemini: geminiTurn, claude: claudeTurn, ollama: ollamaTurn, demo: demoTurn }[engine];
   const text = await run(turn, state);

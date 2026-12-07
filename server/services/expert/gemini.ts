@@ -12,12 +12,21 @@ export function gemini() {
   return client;
 }
 
-const MAX_STEPS = 10;
+const MAX_STEPS = 12;
 const FIRST_CHUNK_MS = 25_000;
 
-/** Saca las firmas de pensamiento: son de cada modelo y otro modelo las rechaza. */
+/**
+ * Saca las firmas de pensamiento: son de cada modelo y otro modelo las rechaza. Los modelos 3.x
+ * exigen una firma en cada llamada a herramienta del historial: a las heredadas de otro modelo se les
+ * pone la firma comodín que documenta Google para llamadas que no generó ese modelo.
+ */
 const withoutSignatures = (contents: Content[]): Content[] =>
-  contents.map((c) => ({ ...c, parts: (c.parts ?? []).filter((p) => !p.thought).map(({ thoughtSignature: _sig, ...p }) => p) }));
+  contents.map((c) => ({
+    ...c,
+    parts: (c.parts ?? [])
+      .filter((p) => !p.thought)
+      .map(({ thoughtSignature: _sig, ...p }) => (p.functionCall ? { ...p, thoughtSignature: 'skip_thought_signature_validator' } : p)),
+  }));
 
 const functionDeclarations = TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters }));
 
@@ -31,6 +40,7 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
   ];
   let finalText = '';
   let turnModel: string | undefined;
+  let malformedRetries = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     // Se pide la respuesta y se espera el primer fragmento dentro del reintento: los errores
@@ -80,9 +90,12 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
     // Se guardan las partes tal cual llegan (incluidas las firmas de pensamiento) para devolverlas en el turno siguiente.
     const modelParts: Part[] = [];
     let blocked = false;
+    let malformed = false;
     for await (const chunk of stream) {
       const candidate = chunk.candidates?.[0];
       if (candidate?.finishReason === 'SAFETY' || candidate?.finishReason === 'PROHIBITED_CONTENT') blocked = true;
+      // Los modelos chicos a veces arman mal la llamada a una herramienta: se repite el paso.
+      if (candidate?.finishReason === 'MALFORMED_FUNCTION_CALL' || candidate?.finishReason === 'UNEXPECTED_TOOL_CALL') malformed = true;
       for (const part of candidate?.content?.parts ?? []) {
         modelParts.push(part);
         if (part.text && !part.thought) {
@@ -99,7 +112,18 @@ export async function geminiTurn(turn: ExpertTurn, state: TurnState): Promise<st
     }
 
     const calls = modelParts.filter((p) => p.functionCall);
-    if (!calls.length) break;
+    if (!calls.length && malformed && malformedRetries++ < 2) {
+      console.warn(`[gemini] llamada a herramienta mal formada (${turnModel}), se repite el paso`);
+      continue;
+    }
+    if (!calls.length) {
+      const nudge = turn.review?.();
+      if (!nudge) break;
+      contents.push({ role: 'model', parts: modelParts.length ? modelParts : [{ text: finalText || '…' }] });
+      contents.push({ role: 'user', parts: [{ text: nudge }] });
+      finalText = '';
+      continue;
+    }
     contents.push({ role: 'model', parts: modelParts });
 
     const responses: Part[] = [];

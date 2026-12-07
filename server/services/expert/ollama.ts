@@ -30,7 +30,13 @@ export async function ollamaTurn(turn: ExpertTurn, state: TurnState): Promise<st
       }
       if (part.message.tool_calls) calls.push(...part.message.tool_calls);
     }
-    if (!calls.length) break;
+    if (!calls.length) {
+      const nudge = turn.review?.();
+      if (!nudge) break;
+      messages.push({ role: 'assistant', content }, { role: 'user', content: nudge });
+      finalText = '';
+      continue;
+    }
     messages.push({ role: 'assistant', content, tool_calls: calls });
     for (const call of calls) {
       turn.emit({ type: 'status', text: TOOL_STATUS[call.function.name] ?? 'Pensando…' });

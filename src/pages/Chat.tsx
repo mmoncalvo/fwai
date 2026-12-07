@@ -130,6 +130,10 @@ export default function Chat() {
           case 'watches':
             patch((m) => ({ ...m, watches: [...m.watches, ...e.watches.filter((w) => !m.watches.some((x) => x.id === w.id))] }))
             break
+          case 'reset':
+            // El experto vuelve a escribir la respuesta (por ejemplo, porque anunció relojes sin mostrarlos).
+            patch((m) => ({ ...m, content: '', followUp: '' }))
+            break
           case 'profile':
             setProfile(e.profile)
             break

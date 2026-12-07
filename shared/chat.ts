@@ -39,6 +39,8 @@ export type ChatStreamEvent =
   | { type: 'text'; text: string }
   | { type: 'watches'; watches: WatchDTO[] }
   | { type: 'profile'; profile: BuyerProfile }
+  /** El servidor descarta el texto que venía llegando: el experto escribe la respuesta de nuevo. */
+  | { type: 'reset' }
   /** Cierre del turno con el texto final ya ubicado: arriba de las tarjetas y debajo (followUp). */
   | { type: 'done'; messageId: number; content?: string; followUp?: string }
   | { type: 'error'; error: string };

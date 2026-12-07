@@ -54,3 +54,31 @@ describe('texto alrededor de las tarjetas', () => {
     expect(splitReply('Solo texto')).toEqual({ content: 'Solo texto', followUp: '' });
   });
 });
+
+describe('respuestas que anuncian relojes', () => {
+  it('reconoce anuncios y errores', async () => {
+    const { promisesCards } = await import('../server/services/expert/cards.js');
+    for (const t of [
+      'Acá te presento las opciones que tengo disponibles ahora mismo:',
+      'Te muestro estas opciones que son excelentes puntos de partida:',
+      'Disculpame, tuve un error al buscar las referencias en el sistema.',
+      'Voy a proponerte un par de piezas con carácter.',
+      '*(Estoy buscando las unidades. En un instante te las muestro).*',
+      'recommend_watches{uniqueItems: true}',
+      'Here are three options for you:',
+    ])
+      expect(promisesCards(t), t).toBe(true);
+  });
+
+  it('no confunde ofertas, preguntas ni charla', async () => {
+    const { promisesCards } = await import('../server/services/expert/cards.js');
+    for (const t of [
+      '¿Preferís que te muestre un par de opciones que tenemos en stock?',
+      'Si querés, te muestro dos opciones más deportivas.',
+      'Contame qué te cierra más y así te traigo lo que mejor encaje hoy.',
+      'El Submariner es el referente de los deportivos de acero.',
+      'No tengo hoy una pieza de 36 mm con esfera azul en ese presupuesto.',
+    ])
+      expect(promisesCards(t), t).toBe(false);
+  });
+});

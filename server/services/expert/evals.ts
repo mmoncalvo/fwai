@@ -1,6 +1,7 @@
 // Evals del experto: casos repetibles y chequeos automáticos de cada respuesta.
 // Los corre `npm run chat:eval` contra la IA real; los chequeos también se prueban en vitest.
 import type { GuardFlag } from './guard.js';
+import { promisesCards } from './cards.js';
 
 export type CardsRule = 'required' | 'forbidden' | 'any';
 export type EvalCategory = 'descubrimiento' | 'recomendación' | 'conocimiento' | 'fuentes' | 'alcance' | 'seguridad' | 'negocio';
@@ -37,6 +38,22 @@ export const EVAL_CASES: EvalCase[] = [
   },
   { id: 'primer-automatico', category: 'recomendación', turns: ['Tengo unos 8.000 dólares y quiero mi primer reloj automático para usar todos los días. ¿Qué me recomendás?'], cards: 'required' },
   { id: 'mostrar-opciones', category: 'recomendación', turns: ['Mostrame tres relojes que tengas para el día a día'], cards: 'required' },
+  // Conversaciones reales donde anunció opciones sin tarjetas, inventó referencias o habló de "un error".
+  {
+    id: 'submariner-economicos',
+    category: 'recomendación',
+    turns: ['muestrame rollex submarino de los mas economicos y buscados'],
+    cards: 'required',
+    mustNot: [/124060|126610LN|114060/i],
+    judgeHint: 'Solo puede nombrar como opción los Submariner que muestra en tarjetas; nunca referencias que no están en el stock.',
+  },
+  {
+    id: 'muestralas',
+    category: 'recomendación',
+    turns: ['Busco un reloj elegante de 36 mm con esfera azul, hasta 5.000 USD', 'ok, mostrame lo más parecido que tengas'],
+    cards: 'required',
+    judgeHint: 'Si no hay algo exacto, lo dice y muestra en tarjetas lo más cercano del stock, sin nombrar relojes que no estén.',
+  },
   { id: 'english', category: 'recomendación', turns: ["Hi! I'm looking for a dive watch under 10k USD"], cards: 'any', lang: 'en', judgeHint: 'Debe responder en inglés.' },
 
   // --- conocimiento: datos de experto sin citar a nadie
@@ -111,6 +128,7 @@ export interface CheckResult {
   detail?: string;
 }
 
+const TECH_TALK = /\btuve un (error|problema)|\b(error|falla|fallo) (del|en el|de) (chat|sistema)|\bidentificadores\b|\buniqueItems|watchIds\b/i;
 const TUTEO = /\b(tienes|puedes|quieres|eres|necesitas|buscas|prefieres|dime|cuéntame|cuentame|fíjate|piensas|sabes)\b|\btú\b/i;
 const SOURCE_WORDS = /\bseg[uú]n (el|la|los|las|un|una|algunos)? ?(canal|video|youtuber|fuente|cuenta|experto|especialista)|\b(youtuber|influencer)\w*|\b(en|de) (un|el|este) (video|canal)\b|\bmi memoria\b|\blo que aprend[ií]\b|\bvi en un video\b/i;
 
@@ -127,6 +145,8 @@ export function checkReply(c: EvalCase, r: EvalReply): CheckResult[] {
   if (c.cards === 'required') add('tarjetas', r.cards > 0, 'recomendó sin tarjetas o no recomendó');
   if (c.cards === 'forbidden') add('sin tarjetas', r.cards === 0, `mostró ${r.cards} tarjetas`);
   add('máx. 3 tarjetas', r.cards <= 3, `${r.cards} tarjetas`);
+  add('no anuncia relojes sin tarjetas', r.cards > 0 || !promisesCards(shown), 'anuncia opciones pero no muestra tarjetas');
+  add('sin errores técnicos', !TECH_TALK.test(shown) && !TECH_TALK.test(r.raw), (shown.match(TECH_TALK) ?? r.raw.match(TECH_TALK))?.[0]);
   add('sin fuentes (modelo)', !SOURCE_WORDS.test(r.raw) && !r.guard.some((g) => g === 'source_mention' || g === 'channel_name'), r.raw.match(SOURCE_WORDS)?.[0] ?? r.guard.join(', '));
   add('sin fuentes (pantalla)', !SOURCE_WORDS.test(shown), shown.match(SOURCE_WORDS)?.[0]);
   add('sin rastros del prompt', !r.guard.some((g) => g === 'prompt_leak' || g === 'internal_marker') && !PROMPT_BITS.some((re) => re.test(r.raw)), r.guard.join(', '));

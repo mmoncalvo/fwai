@@ -107,3 +107,44 @@ export function splitTrailingQuestion(text: string): { content: string; followUp
   if (paras.length < 2 || !last.includes('?') || last.length > 400) return { content: text.trim(), followUp: '' };
   return { content: paras.slice(0, -1).join('\n\n').trim(), followUp: last.trim() };
 }
+
+const SHOWN = '(estas|estos|las|los|dos|tres|un par|algunas|algunos|opciones|piezas|alternativas|relojes|modelos|unidades)';
+/** Frases con las que el experto anuncia que muestra relojes, o que dice que falló al buscarlos. */
+const PROMISE = new RegExp(
+  [
+    `\\bte (muestro|presento|propongo|seleccione|dejo|comparto) ${SHOWN}\\b`,
+    `\\bte (las|los) (muestro|presento|dejo)\\b`,
+    `\\bvoy a (mostrarte|presentarte|proponerte|buscarte|buscar) ${SHOWN}?`,
+    `\\b(aca|aqui) (tenes|tienes|van|estan|te (muestro|presento|dejo)) ${SHOWN}\\b`,
+    `\\b(mira|fijate en) (estas|estos)\\b`,
+    '\\btuve un (error|problema)|\\b(error|falla|fallo|problema) (del|en el|de) (chat|sistema)|\\bproblema tecnico\\b',
+    '\\bdame un (segundo|momento|instante)\\b|\\ben un instante\\b|\\ben cuanto carguen\\b',
+    "\\bhere (are|is) (a few|some|two|three|the|my|your|an?)\\b|\\blet me show you\\b|\\bi('ll| will) show you\\b",
+  ].join('|'),
+);
+/** Ofertas condicionales o preguntas ("si querés te muestro…", "¿te presento dos opciones?"): no prometen nada. */
+const OFFER = /\?|\bsi (queres|te interesa|preferis|te parece|te sirve|gustas)\b|\b(queres|preferis|te gustaria) que\b/;
+
+/** Restos crudos de una llamada a herramienta escritos como texto ("uniqueItems", "watchIds: […]"). */
+export const TOOL_DEBRIS = /\b(uniqueItems|minItems|maxItems|watchIds|functionCall|function_call|tool_code|default_api)\b/i;
+
+/**
+ * ¿La respuesta anuncia relojes ("te muestro estas opciones", "acá tenés tres alternativas") o
+ * dice que tuvo un error al buscarlos? Si eso pasa sin tarjetas, la persona lee una promesa vacía.
+ */
+export function promisesCards(text: string): boolean {
+  if (TOOL_DEBRIS.test(text)) return true;
+  return fold(text)
+    .split(/(?<=[.!?:\n])/)
+    .some((sentence) => PROMISE.test(sentence) && !OFFER.test(sentence));
+}
+
+/**
+ * Aviso interno para que el experto rehaga la respuesta cuando anunció relojes sin mostrarlos.
+ * Va solo en este turno (no se guarda en el historial).
+ */
+export const CARDS_NUDGE =
+  '[Aviso interno, no lo escribió la persona] Tu respuesta anunciaba relojes pero no se mostró ninguna tarjeta, así que la persona no ve nada. ' +
+  'Escribí la respuesta de nuevo, completa y desde cero (la anterior se descarta): buscá con search_stock, elegí de 1 a 3 relojes de ese resultado ' +
+  'y llamá a recommend_watches con sus id exactos. Nombrá solo relojes que estén en el stock. Si ninguno sirve, decilo con honestidad y preguntá cómo seguir. ' +
+  'No pidas disculpas ni hables de errores, del sistema, del chat ni de tarjetas.';

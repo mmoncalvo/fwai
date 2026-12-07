@@ -11,7 +11,7 @@ export function anthropic() {
   return client;
 }
 
-const MAX_STEPS = 10;
+const MAX_STEPS = 12;
 
 const TOOL_DEFINITIONS: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({
   name: t.name,
@@ -69,7 +69,14 @@ export async function claudeTurn(turn: ExpertTurn, state: TurnState): Promise<st
       continue;
     }
     const toolUses = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-    if (!toolUses.length) break;
+    if (!toolUses.length) {
+      const nudge = turn.review?.();
+      if (!nudge) break;
+      messages.push({ role: 'assistant', content: message.content.length ? message.content : '…' });
+      messages.push({ role: 'user', content: nudge });
+      finalText = '';
+      continue;
+    }
     if (message.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó (max_tokens)');
 
     messages.push({ role: 'assistant', content: message.content });

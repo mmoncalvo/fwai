@@ -9,6 +9,12 @@ export interface ExpertTurn {
   /** Lo que la memoria encontró para este mensaje (notas y fragmentos de fuentes), ya formateado. */
   knowledge?: string;
   emit: (event: ChatStreamEvent) => void;
+  /**
+   * Se llama cuando el modelo termina sin pedir herramientas. Si devuelve un texto, el motor lo manda
+   * como aviso interno y sigue el turno (el texto anterior se descarta): pasa cuando el experto anunció
+   * relojes pero no se mostró ninguna tarjeta.
+   */
+  review?: () => string | null;
 }
 
 /**
